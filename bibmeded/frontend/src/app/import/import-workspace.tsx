@@ -13,6 +13,7 @@ import { exampleFiles, readFiles } from "./files";
 import { downloadBlob } from "./download";
 import { ReferenceList } from "./reference-list";
 import { BrowserAnalysis } from "./browser-analysis";
+import { DuplicateReview } from "./duplicate-review";
 
 export function ImportWorkspace() {
   const [project, setProject] = useState(emptyProject);
@@ -31,7 +32,10 @@ export function ImportWorkspace() {
   const readOnly = useReadOnly();
   const { sources, example } = project;
   const raw = useMemo(() => sources.flatMap(file => file.records), [sources]);
-  const view = useMemo(() => resolveProject(project), [project]);
+  const { choices, assignments } = project;
+  const view = useMemo(() => resolveProject({
+    ...emptyProject(), sources, choices, assignments,
+  }), [sources, choices, assignments]);
   const { groups } = view;
   const excluded = new Map(project.exclusions.map(({ groupId, reason }) => [groupId, reason ?? ""]));
   const included = groups.filter(group => !excluded.has(group.id)).map(group => group.record);
@@ -40,7 +44,8 @@ export function ImportWorkspace() {
   const latestBatch = sources.at(-1)?.batchId ?? 0;
   const hasData = !!sources.length;
   const writable = !example && !isPagesDemo && readOnly === false;
-  const canSend = !opened && !excluded.size && !project.choices.length && !project.assignments.length;
+  const blocked = view.conflicts.length > 0;
+  const canSend = !blocked && !opened && !excluded.size && !choices.length && !assignments.length;
 
   function returnToTop() {
     requestAnimationFrame(() => {
@@ -187,15 +192,20 @@ export function ImportWorkspace() {
               </div>
             ))}
             {latestBatch > 1 && <BatchSummary project={project} groups={groups} />}
-            <p className="text-on-surface-muted">The first matching record is kept. Missing identifiers can be filled from later matches. Check for duplicates without a shared identifier.</p>
+            <p className="text-on-surface-muted">Papers without a shared DOI or PMID can appear more than once.</p>
           </div>
+          <DuplicateReview project={project} view={view} onChange={change} />
           <div className="flex flex-wrap items-center gap-3">
-            <Button leadingIcon="chart" disabled={!included.length} onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
+            <Button leadingIcon="chart" disabled={blocked || !included.length} onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
             {!example && <Button variant="outline" leadingIcon="plus" onClick={() => picker.current?.click()}>Add files</Button>}
             {writable && canSend && <SaveProject records={raw} disabled={reading} />}
           </div>
           {writable && !canSend && <p className="text-sm text-on-surface-muted">Only fresh imports without local decisions can create a server project. Use Download project to keep this review.</p>}
-          <ReferenceList groups={groups} excluded={excluded} latestBatch={latestBatch} onToggle={groupId => {
+          <ReferenceList groups={groups} excluded={excluded} latestBatch={latestBatch} onReason={(id, text) => {
+            const exclusions = project.exclusions.map(item => item.groupId !== id ? item :
+              text.trim() ? { groupId: id, reason: text } : { groupId: id });
+            change({ ...project, exclusions });
+          }} onToggle={groupId => {
             const exclusions = excluded.has(groupId)
               ? project.exclusions.filter(item => item.groupId !== groupId)
               : [...project.exclusions, { groupId }];
@@ -207,7 +217,11 @@ export function ImportWorkspace() {
         <div className="space-y-6" inert={reading}>
           <BrowserAnalysis
             records={included}
-            metadata={{ imported: groups.length, duplicates, skipped, excluded: excluded.size, sources: sources.map(file => file.name) }}
+            metadata={{
+              imported: groups.length, duplicates, skipped, excluded: excluded.size, sources: sources.map(file => file.name),
+              preferred: choices.length, separated: assignments.filter(a => a.recordId === a.targetGroupId).length,
+              assigned: assignments.filter(a => a.recordId !== a.targetGroupId).length,
+            }}
             onBack={() => { setAnalyzing(false); returnToTop(); }}
           />
         </div>

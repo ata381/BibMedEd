@@ -28,10 +28,13 @@ export async function readFiles(previous: ProjectSource[], files: File[]) {
 export function exampleFiles() {
   const ris = [
     "TY  - JOUR", "TI  - Feedback in clinical skills training", "AU  - Lee, May",
-    "PY  - 2023", "JO  - Education Quarterly", "KW  - Feedback", "KW  - Simulation", "ER  -",
+    "PY  - 2023", "JO  - Education Quarterly", "KW  - Feedback", "KW  - Simulation", "DO  - 10.1000/example-review", "ER  -",
     "TY  - JOUR", "TI  - Peer learning in simulation", "AU  - Patel, Dev", "AU  - Lee, May",
     "PY  - 2024", "JO  - Education Quarterly", "KW  - Simulation", "ER  -",
   ].join("\n");
-  const bib = "@article{demo, title={Teaching with cases}, author={Ortiz, Ana}, year={2024}, journal={Teaching Review}, keywords={Case studies}, citations={3}}";
+  const bib = [
+    "@article{demo, title={Teaching with cases}, author={Ortiz, Ana}, year={2024}, journal={Teaching Review}, keywords={Case studies}, citations={3}}",
+    "@article{copy, title={Clinical skills training and feedback}, doi={10.1000/example-review}, author={Lee, May}, year={2023}, journal={Education Quarterly}, abstract={Learners received feedback after simulation.}}",
+  ].join("\n");
   return [new File([ris], "synthetic.ris"), new File([bib], "synthetic.bib")];
 }

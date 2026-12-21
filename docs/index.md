@@ -13,9 +13,11 @@ BibMedEd helps health professions education researchers track how they searched,
 Already have a collection in a reference manager? Export it as UTF-8 RIS or BibTeX. You can [analyze your files](https://ata381.github.io/BibMedEd/demo/import/) without an account or installation. To explore BibMedEd without your own data, follow the [sample walkthrough](sample-review.md).
 
 1. Choose or drop up to 50 files (`.ris`, `.bib` or `.bibtex`). The combined limits are 10 MiB and 10,000 entries before deduplication.
-2. Check the preview and warnings for skipped entries. BibMedEd matches exact normalized DOIs or PMIDs. It keeps the first record’s metadata and can fill a missing identifier from a later match. Papers without shared identifiers may appear twice.
+2. Check the preview and warnings for skipped entries. Choose **Review matches** to compare copies matched by DOI or PMID. By default BibMedEd keeps the first copy and fills missing identifiers. **Use this copy** changes the preferred metadata and keeps the screening decision. **Keep separate** creates another paper with the same initial screening decision. You can undo either action. Papers without shared identifiers may appear twice.
 3. Search the list and use **Exclude** or **Restore** to adjust the collection. Choose **Analyze in browser** to see publication years, author names, journals, keywords and available citation counts. Check how many records lack each field. Two authors can share a name.
 4. Choose **Download project** before leaving or refreshing. The editable `.bibmeded` file includes the parsed copies, exclusions, warnings and source filenames. You can also download the CSV of analyzed records or the standalone HTML report. The HTML report includes source filenames.
+
+**Conflicting matches.** If the identifiers disagree, choose the matching paper or keep the copy separate. Resolve conflicts before analyzing or exporting. You can still download a project while decisions are pending. Optional exclusion reasons and your match choices stay in the project file. Undo later dependent matches first when reversing a separation.
 
 **Resume a review.** On any device, load the [import page](https://ata381.github.io/BibMedEd/demo/import/) and choose **Open project**. Select one `.bibmeded` file. Choose **Add files** to append an updated search, then filter by **New papers** to see papers added in the latest batch. Previous decisions stay with their papers. The original import limits apply across batches. Download a new copy after editing.
 

@@ -23,6 +23,9 @@ export interface ReportMetadata {
   sources: string[];
   title?: string;
   methods?: string;
+  preferred?: number;
+  separated?: number;
+  assigned?: number;
 }
 
 const alphabetical = new Intl.Collator("en", { numeric: true });
@@ -155,7 +158,8 @@ export function referencesReport(records: ReferenceRecord[], metadata: ReportMet
 </dl>
 <h2>Sources and methods</h2>
 ${sources.length ? `<ul>${sources.map((source) => `<li>${escapeHtml(source)}</li>`).join("")}</ul>` : "<p>No source names supplied.</p>"}
-<p>BibMedEd processed the supplied files locally. The importer skips malformed, untitled or oversized entries and matches duplicates by normalized DOI or PMID. It keeps the first matching record and fills missing identifiers where available. Imported counts reflect unique records after these checks.</p>
+<p>BibMedEd processed the supplied files locally. The importer skips malformed, untitled or oversized entries and matches duplicates by normalized DOI or PMID. By default it keeps the first matching record and fills missing identifiers where available. Imported counts reflect the papers retained after duplicate review.</p>
+<p>Manual duplicate decisions included ${escapeHtml(metadata.preferred ?? 0)} preferred copies, ${escapeHtml(metadata.separated ?? 0)} copies kept separate and ${escapeHtml(metadata.assigned ?? 0)} confirmed matches. Excluded papers were omitted from the analysis.</p>
 ${methods?.trim() ? `<p>${escapeHtml(methods)}</p>` : ""}
 <h2>Citation coverage</h2>
 <p>${citations.total === null ? "No citation counts available." :

@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui";
 import type { ReviewGroup } from "@/lib/review-project";
+import { MAX_REASON } from "@/lib/project-types";
 
 const PAGE_SIZE = 10;
 
@@ -9,9 +10,10 @@ interface ListProps {
   excluded: Map<string, string>;
   latestBatch: number;
   onToggle: (id: string) => void;
+  onReason: (id: string, value: string) => void;
 }
 
-export function ReferenceList({ groups, excluded, latestBatch, onToggle }: ListProps) {
+export function ReferenceList({ groups, excluded, latestBatch, onToggle, onReason }: ListProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
@@ -57,7 +59,7 @@ export function ReferenceList({ groups, excluded, latestBatch, onToggle }: ListP
       <ol start={start + 1} className="mt-3 rule-t">
         {matches.slice(start, start + PAGE_SIZE).map(({ record: r, id }) => (
           <li key={id} className="rule-b flex flex-col lg:flex-row items-start gap-3 py-5">
-            <div className="min-w-0 flex-1 space-y-1 text-sm text-on-surface-muted [overflow-wrap:anywhere]">
+            <div className="min-w-0 w-full flex-1 space-y-1 text-sm text-on-surface-muted [overflow-wrap:anywhere]">
               <p className="eyebrow">{excluded.has(id) && "Excluded · "}{r.format === "ris" ? "RIS" : "BibTeX"} · {r.year ?? "Undated"}{r.journal && ` · ${r.journal}`}</p>
               <h3 className="text-xl leading-snug text-on-surface">{r.title}</h3>
               {!!r.authors.length && <p>{r.authors.join(" · ")}</p>}
@@ -68,6 +70,13 @@ export function ReferenceList({ groups, excluded, latestBatch, onToggle }: ListP
                   {r.abstract && <p>{r.abstract}</p>}
                   {!!r.keywords.length && <p className="mt-2">{r.keywords.join(" · ")}</p>}
                 </details>
+              )}
+              {excluded.has(id) && (
+                <label className="block pt-2">
+                  Exclusion reason (optional)<span className="sr-only"> for {r.title}</span>
+                  <input className="field mt-1" maxLength={MAX_REASON} value={excluded.get(id)}
+                    onChange={event => onReason(id, event.target.value)} />
+                </label>
               )}
             </div>
             <Button size="sm" variant={excluded.has(id) ? "secondary" : "outline"} onClick={() => onToggle(id)}>
