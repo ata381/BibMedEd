@@ -68,6 +68,7 @@ test("writable instances show no banner", async ({ page }) => {
   await installMockApi(page);
   await page.goto("/projects/1/search");
 
+  await page.getByRole("textbox", { name: "Topic A" }).fill("nursing");
   await expect(page.getByRole("button", { name: "Execute Search" })).toBeEnabled();
   await expect(page.getByText("Read-only demo")).toHaveCount(0);
 });

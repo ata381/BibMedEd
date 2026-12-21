@@ -21,12 +21,7 @@ const MENU_ITEM_SELECTOR = "[role='menuitem'], [role='menuitemradio']";
 const MENU_ITEM_CLASS =
   "block w-full min-h-9 text-left px-3 py-2 text-on-surface hover:bg-surface-hover focus:bg-surface-hover focus:outline-none cursor-pointer";
 
-export type ExclusionToggleHandler = (
-  id: number,
-  excluded: boolean,
-  reason: ExclusionReason | null,
-  screeningStage: ScreeningStage | null,
-) => void;
+export type ExclusionToggleHandler = (id: number) => void;
 
 interface ExcludeButtonProps {
   pub: Publication;
@@ -37,9 +32,11 @@ interface ExcludeButtonProps {
 }
 
 export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStageChange, onToggle }: ExcludeButtonProps) {
+  const [saving, setSaving] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const readOnly = useReadOnly() !== false;
   const containerRef = useRef<HTMLDivElement>(null);
+  const inclusionRef = useRef<HTMLButtonElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const firstReasonRef = useRef<HTMLButtonElement>(null);
 
@@ -70,26 +67,26 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
     if (showMenu) firstReasonRef.current?.focus();
   }, [showMenu]);
 
-  const doToggle = async (reason?: ExclusionReason, stage?: ScreeningStage) => {
+  const save = async (reviewed: boolean, reason?: ExclusionReason, stage?: ScreeningStage) => {
+    if (saving || readOnly) return;
+    setSaving(true);
     setShowMenu(false);
     try {
-      const res = await publicationsApi.toggleExclude(projectId, pub.id, reason, stage);
-      onToggle(pub.id, res.data.excluded, res.data.exclusion_reason, res.data.screening_stage);
-      if (res.data.excluded) {
-        const label = res.data.exclusion_reason ? EXCLUSION_REASON_LABELS[res.data.exclusion_reason] : "Excluded";
-        const stageLabel = res.data.screening_stage ? ` at ${SCREENING_STAGE_LABELS[res.data.screening_stage].toLowerCase()}` : "";
-        toast.success(`Excluded${stageLabel}: ${label}`);
-      } else {
-        toast.success("Publication included");
-      }
+      await publicationsApi.screen(projectId, pub.id, reviewed, reason, stage);
+      onToggle(pub.id);
+      toast.success(reason ? `Excluded for ${EXCLUSION_REASON_LABELS[reason]}` :
+        reviewed ? "Publication included" : "Returned to undecided");
     } catch {
-      toast.error("Failed to update publication.");
+      toast.error("Failed to update publication. Your decision was not confirmed.");
+      setSaving(false);
+      const retry = reason || pub.excluded ? triggerRef : inclusionRef;
+      requestAnimationFrame(() => retry.current?.focus());
     }
   };
 
   const handlePrimary = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (pub.excluded) doToggle();
+    if (pub.excluded) save(true);
     else setShowMenu((v) => !v);
   };
 
@@ -110,17 +107,24 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
   // (WCAG 2.5.3, axe label-content-name-mismatch).
   const labelTitle = (pub.title || "Untitled").slice(0, LABEL_TITLE_LENGTH);
   const triggerLabel = pub.excluded
-    ? `Excluded: Re-include "${labelTitle}"`
-    : `Included: Exclude "${labelTitle}" — open PRISMA reason picker`;
+    ? `Re-include "${labelTitle}"`
+    : `Exclude "${labelTitle}" — open PRISMA reason picker`;
   const stageLabel = SCREENING_STAGE_LABELS[screeningStage];
 
   return (
     <div className="relative flex flex-col items-end" ref={containerRef}>
+      {!readOnly && !pub.excluded && (
+        <button ref={inclusionRef} type="button" disabled={saving} onClick={() => save(!pub.reviewed)}
+          aria-label={`${pub.reviewed ? "Mark undecided" : "Include"} "${labelTitle}"`}
+          className="mb-2 min-h-9 px-3 text-sm font-semibold text-primary underline cursor-pointer">
+          {pub.reviewed ? "Mark undecided" : "Include"}
+        </button>
+      )}
       <button
         ref={triggerRef}
         type="button"
         onClick={handlePrimary}
-        disabled={readOnly}
+        disabled={readOnly || saving}
         aria-label={readOnly ? `${pub.excluded ? "Excluded" : "Included"}: "${labelTitle}"` : triggerLabel}
         aria-haspopup={!pub.excluded ? "menu" : undefined}
         aria-expanded={!pub.excluded ? showMenu : undefined}
@@ -131,11 +135,12 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
           "disabled:cursor-default disabled:hover:border-transparent",
           pub.excluded
             ? "bg-danger-container text-danger border-transparent hover:border-danger"
-            : "bg-accent-container text-on-accent-container border-transparent hover:border-accent",
+            : readOnly ? "bg-accent-container text-on-accent-container border-transparent" :
+              "bg-surface-raised text-danger border-outline-strong hover:border-danger",
         ].join(" ")}
       >
-        <Icon name={pub.excluded ? "xCircle" : "checkCircle"} size={15} />
-        {pub.excluded ? "Excluded" : "Included"}
+        {readOnly && <Icon name={pub.excluded ? "xCircle" : "checkCircle"} size={15} />}
+        {readOnly ? (pub.excluded ? "Excluded" : "Included") : (pub.excluded ? "Re-include" : "Exclude")}
       </button>
       {pub.excluded && (pub.exclusion_reason || pub.screening_stage) && (
         <span className="mt-1.5 text-xs text-on-surface-muted text-right max-w-[11rem] leading-snug">
@@ -150,7 +155,7 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
           role="menu"
           aria-label={`Exclude at ${stageLabel.toLowerCase()} stage — select PRISMA reason`}
           onKeyDown={handleMenuKeyDown}
-          className="absolute right-0 top-full mt-1 w-72 bg-surface-raised rounded-[var(--radius-md)] elev-3 border border-divider z-10 py-1 text-sm"
+          className="absolute right-0 top-full mt-1 w-72 max-w-[85vw] bg-surface-raised rounded-[var(--radius-md)] elev-3 border border-divider z-10 py-1 text-sm"
         >
           <div role="group" aria-label="Screening stage">
             <p className="eyebrow px-3 pt-2 pb-1.5" aria-hidden="true">PRISMA screening stage</p>
@@ -188,7 +193,7 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
               role="menuitem"
               onClick={(e) => {
                 e.stopPropagation();
-                doToggle(code, stageForReason(code, screeningStage));
+                save(true, code, stageForReason(code, screeningStage));
               }}
               className={MENU_ITEM_CLASS}
             >

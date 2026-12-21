@@ -56,6 +56,8 @@ class AuthorResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 class PublicationResponse(BaseModel):
+    source_database: str
+    reviewed: bool
     id: int
     pmid: str
     doi: str | None
@@ -86,6 +88,8 @@ class PublicationResponse(BaseModel):
         return "other"
 
 class PublicationListResponse(BaseModel):
+    matching_count: int = 0
+    reviewed_count: int = 0
     zero_citation_count: int = 0
     missing_citation_count: int = 0
     total: int
@@ -146,9 +150,12 @@ class SetScreeningStateRequest(_StagedExclusionRequest):
     """Explicit, idempotent screening state requested by an API client."""
 
     excluded: bool
+    reviewed: bool | None = Field(default=None, description="Explicitly confirm inclusion or return it to undecided.")
 
     @model_validator(mode="after")
     def _reject_unretrieved_title_abstract_exclusion(self):
+        if self.excluded and self.reviewed is False:
+            raise ValueError("An excluded record cannot be undecided")
         if self.excluded and self.contradicts_stage_rule:
             raise ValueError(STAGE_CONTRADICTION_MESSAGE)
         return self

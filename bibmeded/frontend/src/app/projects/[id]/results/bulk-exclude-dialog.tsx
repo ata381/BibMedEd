@@ -52,6 +52,7 @@ export function BulkExcludeDialog({ open, projectId, onCancel, onExcluded }: Bul
       title="Exclude uncited publications?"
       description={
         <>
+          <p>This applies to the entire project, including records outside the current filters.</p>
           <p aria-live="polite">
             {preview.status === "counting" ? (
               "Counting publications with 0 citations…"

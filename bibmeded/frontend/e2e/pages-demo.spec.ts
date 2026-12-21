@@ -22,6 +22,17 @@ test("the Pages sample runs without a backend and downloads the reporting files"
   await page.goto("projects/1/results/");
   await expect(page.getByRole("heading", { name: "PRISMA flow" })).toBeVisible();
   await expect(page.getByText("Wrong population", { exact: false }).first()).toBeVisible();
+  const counts = page.getByRole("region", { name: "PRISMA screening counts" });
+  await expect(counts).toContainText("13");
+  await expect(counts).toContainText("11");
+  await page.getByRole("combobox", { name: "Decision" }).selectOption("in_analysis");
+  await expect(page.getByRole("article")).toHaveCount(11);
+  await page.getByRole("combobox", { name: "Decision" }).selectOption("excluded");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await page.locator("article summary").click();
+  await expect(page.locator("article details p")).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("article")).toHaveCount(12);
   await page.getByRole("button", { name: "View analysis" }).click();
   await expect(page).toHaveURL(/\/demo\/projects\/1\/dashboard\/$/);
   await page.getByRole("tab", { name: "Authors" }).click();

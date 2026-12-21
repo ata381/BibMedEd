@@ -196,7 +196,7 @@ test("search builder exposes labels and selected options", async ({ page }) => {
 
   await expect(page.getByRole("textbox", { name: "Topic A" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Topic B" })).toBeVisible();
-  await expect(page.getByRole("spinbutton", { name: "Start year" })).toHaveValue("2022");
+  await expect(page.getByRole("spinbutton", { name: "Start year" })).toHaveValue("2018");
   await expect(page.getByRole("spinbutton", { name: "End year" })).toHaveValue("2025");
   await expect(page.getByRole("radio", { name: "PubMed" })).toBeChecked();
   await expect(page.getByRole("radio", { name: "AND" })).toBeChecked();
@@ -229,7 +229,7 @@ test("search shows the API detail when starting a search fails", async ({ page }
     }),
   );
   await page.goto("/projects/1/search");
-
+  await page.getByRole("textbox", { name: "Topic A" }).fill("nursing");
   await page.getByRole("button", { name: "Execute Search" }).click();
 
   await expect(page.getByText("Lens searches require BIBMEDED_LENS_API_KEY", { exact: true })).toBeVisible();
@@ -245,7 +245,7 @@ test("search uses the generic message when an HTTP error has no usable detail", 
     }),
   );
   await page.goto("/projects/1/search");
-
+  await page.getByRole("textbox", { name: "Topic A" }).fill("nursing");
   await page.getByRole("button", { name: "Execute Search" }).click();
 
   await expect(page.getByText("Could not start search. Is the backend running?", { exact: true })).toBeVisible();
@@ -258,6 +258,7 @@ test("query builder sends its year filters", async ({ page }) => {
     route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({}) }),
   );
   await page.goto("/projects/1/search");
+  await page.getByRole("button", { name: "Use example topics" }).click();
   const startYear = page.getByRole("spinbutton", { name: "Start year" });
   const endYear = page.getByRole("spinbutton", { name: "End year" });
   const queryPreview = page.getByRole("heading", { name: "Query preview" }).locator("..").locator("..");
@@ -368,9 +369,9 @@ test("results exclusion records the PRISMA screening stage with the keyboard", a
 
   await page.keyboard.press("ArrowDown");
   await expect(firstReason).toBeFocused();
-  const patch = page.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/publications/1/exclude"));
+  const put = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/publications/1/screening"));
   await page.keyboard.press("Enter");
-  expect((await patch).postDataJSON()).toEqual({ reason: "wrong_study_design", screening_stage: "full_text" });
+  expect((await put).postDataJSON()).toEqual({ excluded: true, reason: "wrong_study_design", screening_stage: "full_text" });
   await expect(page.getByRole("button", { name: /Re-include "Simulation-based feedback/ })).toBeVisible();
   await expect(page.getByText("Full text stage")).toBeVisible();
 
@@ -392,9 +393,9 @@ test("full-text-unavailable exclusions are always recorded at the full-text stag
   const unavailable = page.getByRole("menuitem", { name: /Full-text not retrievable.*Always recorded at the full-text stage/ });
   await expect(unavailable).toBeVisible();
 
-  const patch = page.waitForRequest((r) => r.method() === "PATCH" && r.url().endsWith("/publications/1/exclude"));
+  const put = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/publications/1/screening"));
   await unavailable.click();
-  expect((await patch).postDataJSON()).toEqual({ reason: "fulltext_unavailable", screening_stage: "full_text" });
+  expect((await put).postDataJSON()).toEqual({ excluded: true, reason: "fulltext_unavailable", screening_stage: "full_text" });
   await expect(page.getByText("Full text stage")).toBeVisible();
 });
 

@@ -280,7 +280,7 @@ export default function ExportManager() {
                 <Skeleton className="h-3 w-9/12" />
               </LoadingState>
             ) : methodologyText ? (
-              <pre className="bg-code-bg text-code-fg font-mono text-xs rounded-[var(--radius-md)] p-6 overflow-x-auto whitespace-pre-wrap leading-relaxed border border-code-border">
+              <pre tabIndex={0} className="bg-code-bg text-code-fg font-mono text-xs rounded-[var(--radius-md)] p-6 overflow-x-auto whitespace-pre-wrap leading-relaxed border border-code-border">
                 {methodologyText}
               </pre>
             ) : methodologyError ? (

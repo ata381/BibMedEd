@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { publicationsApi, searchApi, Publication, SearchStatus, ScreeningStage } from "@/lib/api";
+import { publicationsApi, exportApi, Publication, FlowSummary, ScreeningStage, DecisionFilter } from "@/lib/api";
 import { Badge, Button, Card, EmptyState, Icon, LoadingState, PageHeader, Skeleton, Stat } from "@/components/ui";
 import { ExcludeButton, type ExclusionToggleHandler } from "./exclude-button";
 import { BulkExcludeDialog } from "./bulk-exclude-dialog";
@@ -30,15 +30,33 @@ function pageWindowFor(page: number, totalPages: number) {
 
 export default function ResultsReview() {
   const params = useParams<{ id: string }>();
+  return <ProjectResults key={params.id} projectId={Number(params.id)} />;
+}
+
+function ProjectResults({ projectId }: { projectId: number }) {
   const router = useRouter();
-  const projectId = Number(params.id);
   const readOnly = useReadOnly() !== false;
   const [publications, setPublications] = useState<Publication[]>([]);
   const [total, setTotal] = useState(0);
   const [excludedCount, setExcludedCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [searchStats, setSearchStats] = useState<SearchStatus | null>(null);
+  const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
+  const [decision, setDecision] = useState<DecisionFilter>("all");
+  const [matches, setMatches] = useState(0);
+  const [reviewed, setReviewed] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const focusIndex = useRef<number | null>(null);
+  const filtered = Boolean(query) || decision !== "all";
+
+  function filter(term: string, value: DecisionFilter) {
+    setPage(1);
+    setDraft(term);
+    setQuery(term.trim());
+    setDecision(value);
+  }
+  const [flow, setFlow] = useState<FlowSummary | null>();
   const [refreshTick, setRefreshTick] = useState(0);
   // Shared across rows so a reviewer in the full-text phase picks the stage once.
   const [screeningStage, setScreeningStage] = useState<ScreeningStage>("title_abstract");
@@ -46,39 +64,60 @@ export default function ResultsReview() {
   const includedCount = total - excludedCount;
   const refresh = () => setRefreshTick((t) => t + 1);
 
-  const handleToggleExclude: ExclusionToggleHandler = (pubId, excluded, reason, stage) => {
-    setPublications((prev) =>
-      prev.map((p) => (p.id === pubId ? { ...p, excluded, exclusion_reason: reason, screening_stage: stage } : p)),
-    );
-    setExcludedCount((prev) => (excluded ? prev + 1 : prev - 1));
+  const handleToggleExclude: ExclusionToggleHandler = (pubId) => {
+    const index = publications.findIndex((p) => p.id === pubId);
+    focusIndex.current = decision === "all" ? index + 1 : index;
+    refresh();
   };
 
   useEffect(() => {
-    searchApi.latest(projectId).then((res) => setSearchStats(res.data)).catch(() => {});
-  }, [projectId]);
+    if (loading || focusIndex.current === null) return;
+    const pub = publications[Math.min(focusIndex.current, publications.length - 1)];
+    document.getElementById(pub ? `pub-title-${pub.id}` : "publications-heading")?.focus();
+    focusIndex.current = null;
+  }, [loading, publications]);
+
+  useEffect(() => {
+    let active = true;
+    exportApi.flow(projectId).then(({ data }) => {
+      if (active) setFlow(data);
+    }).catch(() => {
+      if (active) setFlow(null);
+    });
+    return () => { active = false; };
+  }, [projectId, refreshTick]);
 
   useEffect(() => {
     // One-shot loading flag per fetch; the abort controller keeps a fast
     // pagination click from clobbering excludedCount with stale data.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
+    setFailed(false);
     const ctrl = new AbortController();
     publicationsApi
-      .list(projectId, { sort_by: "citation_count", order: "desc", limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
+      .list(projectId, { sort_by: "citation_count", order: "desc", limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, q: query || undefined, decision }, ctrl.signal)
       .then((res) => {
         if (ctrl.signal.aborted) return;
+        const count = res.data.matching_count ?? res.data.total;
+        const last = Math.max(1, Math.ceil(count / PAGE_SIZE));
+        if (page > last) {
+          setPage(last);
+          return;
+        }
+        setMatches(count);
+        setReviewed(res.data.reviewed_count ?? 0);
         setPublications(res.data.items);
         setTotal(res.data.total);
         setExcludedCount(res.data.excluded_count ?? 0);
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) toast.error("Failed to load publications.");
+        if (!ctrl.signal.aborted) setFailed(true);
       })
       .finally(() => {
         if (!ctrl.signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [projectId, page, refreshTick]);
+  }, [projectId, page, refreshTick, query, decision]);
 
   const [bulkExcludeOpen, setBulkExcludeOpen] = useState(false);
 
@@ -87,16 +126,10 @@ export default function ResultsReview() {
     else toast.error("No publications to analyze. Run a search first.");
   };
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(matches / PAGE_SIZE));
   const pageWindow = pageWindowFor(page, totalPages);
-  const raw = searchStats?.raw_result_count ?? 0;
-  const duplicates = searchStats?.duplicate_count ?? 0;
-  // `result_count` is records persisted; `duplicate_count` is records removed by
-  // cross-source dedup — their sum is what the pipeline saw. Under-triggers on
-  // re-runs over an existing corpus, never over-triggers.
-  const seen = (searchStats?.result_count ?? 0) + duplicates;
-  const truncated = raw > 0 && seen > 0 && raw > seen;
-
+  const identified = flow?.identified?.toLocaleString() ?? "—";
+  const duplicates = flow?.duplicates;
   return (
     <div className="space-y-10">
       <PageHeader
@@ -111,81 +144,102 @@ export default function ResultsReview() {
           </>
         }
         aside={
-          <Button onClick={goToAnalysis} disabled={loading || includedCount === 0} trailingIcon="arrowRight">
+          <Button onClick={goToAnalysis} disabled={loading || failed || includedCount === 0} trailingIcon="arrowRight">
             {readOnly ? "View analysis" : "Run Bibliometric Analysis"}
           </Button>
         }
       />
 
-      {truncated && (
-        <div role="status" className="flex items-start gap-3 rounded-[var(--radius-md)] border border-warning/40 bg-warning-container px-5 py-4">
-          <Icon name="alert" size={20} className="text-warning mt-0.5" />
-          <div>
-            <p className="text-sm font-semibold text-on-surface">
-              Search returned {raw.toLocaleString()} records — only the first {seen.toLocaleString()} were fetched.
-            </p>
-            <p className="text-sm text-on-surface-muted mt-1 max-w-prose">
-              The remainder were not retrieved. For PRISMA / journal submissions, rerun the search with a higher{" "}
-              <code className="font-mono text-xs">max_results</code> or narrow the query — silently truncating a systematic review&apos;s record set is
-              not journal-acceptable.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <section
-        aria-label={`PRISMA flow: ${raw.toLocaleString()} identified, ${duplicates} duplicates removed, ${excludedCount} manually excluded, ${includedCount.toLocaleString()} included`}
-      >
-        <div className="flex items-baseline justify-between gap-4 mb-4">
-          <h2 className="text-2xl text-on-surface">PRISMA flow</h2>
-          <Badge tone="primary">Identification → Screening</Badge>
-        </div>
-        <div
-          tabIndex={0}
-          role="region"
-          aria-label="PRISMA screening counts"
-          className="flex items-stretch gap-3 overflow-x-auto pb-2 -mx-1 px-1 rule-t rule-b py-6 focus-visible:outline-2 focus-visible:outline-[color:var(--color-focus-ring)] focus-visible:outline-offset-2 rounded-[var(--radius-sm)]"
-        >
+      <section aria-label="PRISMA flow" hidden={failed || flow === undefined || (loading && !total)}>
+        <h2 className="text-2xl text-on-surface mb-4">PRISMA flow</h2>
+        {(!flow || flow.incomplete) && !loading && (
+          <p role="status" className="mb-4 text-sm text-on-surface-muted">
+            Search history is incomplete. Check saved counts against the methodology log before reporting.
+          </p>
+        )}
+        {flow?.capped && (
+          <p role="status" className="mb-4 p-4 bg-warning-container text-on-surface">
+            A search reached its retrieval limit. Some matches were never fetched. Narrow the query or raise the limit before reporting.
+          </p>
+        )}
+        <div role="region" aria-label="PRISMA screening counts"
+          className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] rule-t rule-b py-6">
           <FlowStep>
-            <Stat label="Records identified" value={searchStats?.raw_result_count?.toLocaleString() ?? "—"} note="via database search" />
+            <Stat label="Records identified" value={identified} note="across project searches" />
           </FlowStep>
-          <FlowArrow />
           <FlowStep>
-            <Stat
-              label="Duplicates removed"
-              tone="danger"
-              value={searchStats?.duplicate_count == null ? "—" : duplicates === 0 ? "0" : `−${duplicates}`}
-              note="Matched by exact PMID and DOI cross-check"
-            />
+            <Stat label="Duplicates removed" tone="danger" value={duplicates == null ? "—" : duplicates ? `−${duplicates.toLocaleString()}` : "0"}
+              note="recorded during deduplication" />
           </FlowStep>
-          {excludedCount > 0 && (
-            <>
-              <FlowArrow />
-              <FlowStep>
-                <Stat label="Manually excluded" tone="warning" value={`−${excludedCount}`} note="by reviewer, with PRISMA reason" />
-              </FlowStep>
-            </>
+          {!!flow?.other_removed && (
+            <FlowStep>
+              <Stat label="Other removals" tone="warning" value={`−${flow.other_removed.toLocaleString()}`} note="before screening" />
+            </FlowStep>
           )}
-          <FlowArrow />
+          {excludedCount > 0 && (
+            <FlowStep>
+              <Stat label="Manually excluded" tone="warning" value={`−${excludedCount.toLocaleString()}`} note="during screening" />
+            </FlowStep>
+          )}
           <FlowStep emphasis>
-            <Stat label="Records included" tone="primary" value={includedCount.toLocaleString()} note="carried into analysis" />
+            <Stat label="Records included" tone="primary" value={(total ? includedCount : flow?.included ?? 0).toLocaleString()} note="carried into analysis" />
           </FlowStep>
         </div>
       </section>
 
       <section aria-labelledby="publications-heading">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-          <h2 id="publications-heading" className="text-2xl text-on-surface">
+          <h2 id="publications-heading" tabIndex={-1} className="text-2xl text-on-surface">
             Publications
             <span className="ml-3 text-sm font-sans font-normal text-on-surface-subtle tabular-nums">
               sorted by citations · page {page} of {totalPages}
             </span>
           </h2>
-          {!readOnly && <Button variant="outline" size="sm" leadingIcon="filter" onClick={() => setBulkExcludeOpen(true)} disabled={total === 0 && !loading}>
+          {!readOnly && !filtered && <Button variant="outline" size="sm" leadingIcon="filter" onClick={() => setBulkExcludeOpen(true)} disabled={failed || loading || total === 0}>
             Exclude 0-citation papers
           </Button>}
         </div>
 
+        {!readOnly && total > 0 && !failed && (
+          <div className="flex flex-wrap gap-3 justify-between items-center py-4 rule-t">
+            <div>
+              <p className="font-semibold tabular-nums" role="status">{reviewed} of {total} reviewed</p>
+              <p className="text-sm text-on-surface-muted">Undecided records stay in analysis and exports until excluded.</p>
+            </div>
+            {reviewed < total && (
+              <Button variant="outline" size="sm" onClick={() => {
+                focusIndex.current = 0;
+                filter("", "undecided");
+                refresh();
+              }}>Resume screening</Button>
+            )}
+          </div>
+        )}
+        <form className="flex flex-wrap items-end gap-3 mb-4" role="search" onSubmit={(event) => {
+          event.preventDefault();
+          filter(draft, decision);
+        }}>
+          <label className="min-w-0 flex-auto text-sm font-semibold">Search publications
+            <input type="search" className="field mt-1" maxLength={250} value={draft}
+              placeholder="Title, abstract, author, DOI or PMID" onChange={(e) => setDraft(e.target.value)} />
+          </label>
+          <label className="text-sm font-semibold">Decision
+            <select className="field mt-1" value={decision}
+              onChange={(e) => filter(draft, e.target.value as DecisionFilter)}>
+              <option value="all">All records</option>
+              {readOnly ? <option value="in_analysis">In analysis</option> : (
+                <>
+                  <option value="undecided">Undecided</option>
+                  <option value="included">Confirmed inclusions</option>
+                </>
+              )}
+              <option value="excluded">Excluded</option>
+            </select>
+          </label>
+          <Button type="submit">Find</Button>
+          {(filtered || draft) && <Button type="button" variant="outline" onClick={() => filter("", "all")}>Clear filters</Button>}
+        </form>
+        {filtered && !loading && !failed && <p role="status" className="mb-3 text-sm">{matches} matching records</p>}
         <div className="min-h-[24rem]">
           {loading ? (
             <LoadingState label="Loading publications" className="space-y-4">
@@ -193,6 +247,10 @@ export default function ResultsReview() {
                 <Skeleton key={i} className="h-28" />
               ))}
             </LoadingState>
+          ) : failed ? (
+            <div role="alert">Could not load publications. <Button onClick={refresh}>Try again</Button></div>
+          ) : filtered && publications.length === 0 ? (
+            <p className="py-6">No publications match these filters.</p>
           ) : publications.length === 0 ? (
             <Card>
               <EmptyState
@@ -231,7 +289,7 @@ export default function ResultsReview() {
 
       {totalPages > 1 && (
         <nav aria-label="Pagination" className="flex justify-center">
-          <div className="inline-flex items-center gap-1 rounded-[var(--radius-lg)] border border-divider bg-surface-raised p-1">
+          <div className="inline-flex flex-wrap justify-center items-center gap-1 rounded-[var(--radius-lg)] border border-divider bg-surface-raised p-1">
             <button
               type="button"
               onClick={() => setPage(Math.max(1, page - 1))}
@@ -281,7 +339,7 @@ export default function ResultsReview() {
 function FlowStep({ children, emphasis = false }: { children: React.ReactNode; emphasis?: boolean }) {
   return (
     <div
-      className={`shrink-0 min-w-[11rem] flex-1 rounded-[var(--radius-md)] px-5 py-4 ${
+      className={`min-w-0 rounded-[var(--radius-md)] px-5 py-4 ${
         emphasis ? "bg-surface-raised border border-primary/40" : "bg-surface-raised border border-divider"
       }`}
     >
@@ -290,13 +348,10 @@ function FlowStep({ children, emphasis = false }: { children: React.ReactNode; e
   );
 }
 
-function FlowArrow() {
-  return (
-    <span aria-hidden="true" className="self-center shrink-0 text-on-surface-subtle">
-      <Icon name="arrowRight" size={18} />
-    </span>
-  );
-}
+const SOURCE_NAMES: Record<string, string> = {
+  pubmed: "PubMed", openalex: "OpenAlex", crossref: "Crossref", europepmc: "Europe PMC",
+  lens: "Lens.org", semanticscholar: "Semantic Scholar", sample: "Synthetic sample",
+};
 
 function PublicationRow({
   pub,
@@ -313,40 +368,54 @@ function PublicationRow({
   onScreeningStageChange: (stage: ScreeningStage) => void;
   onToggle: ExclusionToggleHandler;
 }) {
+  const readOnly = useReadOnly() !== false;
+  const doi = pub.doi?.trim().replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/i, "");
   const authors = pub.authors.slice(0, 3).map((a) => a.name).join(", ") + (pub.authors.length > 3 ? " et al." : "");
   return (
     <li>
       <article
         aria-labelledby={`pub-title-${pub.id}`}
-        className={`grid grid-cols-[2.5rem_1fr] md:grid-cols-[2.5rem_1fr_auto] gap-x-4 gap-y-3 py-6 rule-b transition-opacity ${pub.excluded ? "opacity-60" : ""}`}
+        className="grid grid-cols-[2rem_minmax(0,1fr)] lg:grid-cols-[2.5rem_minmax(0,1fr)_auto] gap-x-3 gap-y-3 py-6 rule-b"
       >
         <span className="numeral text-lg text-on-surface-subtle pt-1">{String(index).padStart(2, "0")}</span>
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <Badge>{SOURCE_NAMES[pub.source_database] ?? pub.source_database}</Badge>
             <Badge>{pub.publication_type || "Article"}</Badge>
             {(pub.citation_count ?? 0) > HIGH_IMPACT_THRESHOLD && <Badge tone="primary">High impact</Badge>}
+            {!readOnly && !pub.excluded && <Badge>{pub.reviewed ? "Included" : "Undecided"}</Badge>}
             {pub.excluded && <Badge tone="danger">Excluded</Badge>}
           </div>
-          <h3 id={`pub-title-${pub.id}`} className={`text-xl leading-snug ${pub.excluded ? "text-on-surface-muted line-through" : "text-on-surface"}`}>
+          <h3 tabIndex={-1} id={`pub-title-${pub.id}`} className={`text-xl leading-snug [overflow-wrap:anywhere] ${pub.excluded ? "text-on-surface-muted line-through" : "text-on-surface"}`}>
             {pub.title}
           </h3>
           <p className="mt-2 text-sm text-on-surface-muted leading-relaxed">
-            <span className="text-on-surface font-semibold">{authors}</span>
-            <span aria-hidden="true"> · </span>
+            {authors && <><span className="text-on-surface font-semibold">{authors}</span>
+              <span aria-hidden="true"> · </span></>}
             <span className="font-display italic text-base">{pub.journal_name || "Unknown journal"}</span>
             <span aria-hidden="true"> · </span>
             <span className="tabular-nums">{pub.year ?? "n.d."}</span>
-            {pub.doi ? (
-              <>
-                <span aria-hidden="true"> · </span>
-                <span className="font-mono text-xs">doi:{pub.doi}</span>
-              </>
-            ) : null}
           </p>
+          <div className="flex flex-wrap gap-x-4 mt-2 text-sm text-primary [overflow-wrap:anywhere]">
+            {pub.source_database !== "sample" && doi && /^10\.\d{4,9}\/\S+$/i.test(doi) && (
+              <a className="underline min-h-6" href={`https://doi.org/${encodeURIComponent(doi).replaceAll("%2F", "/")}`}
+                target="_blank" rel="noopener noreferrer">DOI {doi}</a>
+            )}
+            {pub.source_database !== "sample" && /^\d+$/.test(pub.pmid) && (
+              <a className="underline min-h-6" href={`https://pubmed.ncbi.nlm.nih.gov/${pub.pmid}/`}
+                target="_blank" rel="noopener noreferrer">PMID {pub.pmid}</a>
+            )}
+          </div>
+          {pub.abstract?.trim() ? (
+            <details className="mt-2 text-sm">
+              <summary className="cursor-pointer font-semibold min-h-7 text-primary">Abstract</summary>
+              <p className="leading-relaxed whitespace-pre-line [overflow-wrap:anywhere]">{pub.abstract}</p>
+            </details>
+          ) : <p className="text-sm text-on-surface-muted">No abstract available</p>}
         </div>
-        <div className="col-start-2 md:col-start-3 flex md:flex-col items-center md:items-end justify-between md:justify-start gap-3 md:min-w-[9rem]">
+        <div className="col-start-2 lg:col-start-3 flex flex-wrap lg:flex-col items-center lg:items-end justify-between lg:justify-start gap-3 lg:min-w-[9rem]">
           <p className="text-right">
-            <span className="numeral text-2xl text-on-surface tabular-nums">{pub.citation_count ?? 0}</span>
+            <span className="numeral text-2xl text-on-surface tabular-nums">{pub.citation_count ?? "Unknown"}</span>
             <span className="block eyebrow">citations</span>
           </p>
           <ExcludeButton

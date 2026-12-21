@@ -265,9 +265,14 @@ export async function installMockApi(page: Page, options: MockApiOptions = {}) {
   let emptyWorkspace = options.emptyWorkspace ?? false;
   const readOnly = options.readOnly ?? false;
   const writeRequests: string[] = [];
-  let exclusionReason: string | null = null;
+  const records = [...publications, uncitedPublication].map((pub) => ({
+    ...pub, reviewed: false, source_database: "pubmed",
+    citation_count: pub.id === 2 ? null : pub.citation_count,
+    pmid: pub.id === 2 ? "123456" : pub.pmid,
+    exclusion_reason: null as string | null, screening_stage: null as string | null,
+  }));
   let uncitedExcluded = false;
-  let screeningStage: string | null = null;
+
 
   // Keep E2E deterministic and offline: icon-font availability must not turn
   // an application-flow test into a third-party network test.
@@ -330,42 +335,39 @@ export async function installMockApi(page: Page, options: MockApiOptions = {}) {
       return json(route, searchStatus("completed"));
     }
     if (pathname === "/api/projects/1/publications" && method === "GET") {
+      const q = url.searchParams.get("q")?.toLowerCase();
+      const decision = url.searchParams.get("decision");
+      const items = records.filter((pub) => {
+        const status = pub.excluded ? "excluded" : pub.reviewed ? "included" : "undecided";
+        return (!decision || decision === "all" || status === decision || (decision === "in_analysis" && !pub.excluded)) &&
+          (!q || [pub.title, pub.abstract, pub.doi, pub.pmid, ...pub.authors.map((a) => a.name)]
+            .some((value) => value?.toLowerCase().includes(q)));
+      });
       return json(route, {
-        total: publications.length + 1,
+        total: records.length,
+        matching_count: items.length,
+        reviewed_count: records.filter((pub) => pub.reviewed).length,
         zero_citation_count: uncitedExcluded ? 0 : 1,
-        missing_citation_count: 0,
-        excluded_count: (exclusionReason ? 1 : 0) + (uncitedExcluded ? 1 : 0),
-        items: [
-          ...publications.map((publication) =>
-            publication.id === 1
-              ? {
-                  ...publication,
-                  excluded: Boolean(exclusionReason),
-                  exclusion_reason: exclusionReason,
-                  screening_stage: screeningStage,
-                }
-              : publication,
-          ),
-          uncitedExcluded
-            ? { ...uncitedPublication, excluded: true, exclusion_reason: "other", screening_stage: "title_abstract" }
-            : uncitedPublication,
-        ],
+        missing_citation_count: 1,
+        excluded_count: records.filter((pub) => pub.excluded).length,
+        items,
       });
     }
-    if (/^\/api\/projects\/1\/publications\/\d+\/exclude$/.test(pathname) && method === "PATCH") {
-      const body = request.postDataJSON() as { reason?: string; screening_stage?: string } | null;
-      exclusionReason = exclusionReason ? null : (body?.reason ?? "other");
-      screeningStage = exclusionReason ? (body?.screening_stage ?? "title_abstract") : null;
-      return json(route, {
-        id: 1,
-        excluded: Boolean(exclusionReason),
-        exclusion_reason: exclusionReason,
-        screening_stage: screeningStage,
-      });
+    const screening = pathname.match(/^\/api\/projects\/1\/publications\/(\d+)\/screening$/);
+    if (screening && method === "PUT") {
+      const pub = records.find((item) => item.id === Number(screening[1]));
+      if (!pub) return json(route, {}, 404);
+      const body = request.postDataJSON();
+      pub.excluded = body.excluded;
+      pub.reviewed = body.reviewed ?? true;
+      pub.exclusion_reason = body.reason ?? null;
+      pub.screening_stage = body.screening_stage ?? null;
+      return json(route, pub);
     }
     if (pathname === "/api/projects/1/publications/bulk-exclude" && method === "POST") {
       const newlyExcluded = uncitedExcluded ? 0 : 1;
       uncitedExcluded = true;
+      Object.assign(records[2], { reviewed: true, excluded: true, exclusion_reason: "other", screening_stage: "title_abstract" });
       return json(route, { excluded_count: newlyExcluded, reason: "other", screening_stage: "title_abstract" });
     }
     const analysisMatch = pathname.match(/^\/api\/projects\/1\/analysis\/([^/]+)$/);
@@ -382,6 +384,9 @@ export async function installMockApi(page: Page, options: MockApiOptions = {}) {
         contentType: "text/plain; charset=utf-8",
         body: "BibMedEd methodology log\nRecords identified: 12\nRecords included: 11\n",
       });
+    }
+    if (pathname === "/api/projects/1/export/prisma/counts") {
+      return json(route, { identified: 4, duplicates: 1, other_removed: 0, included: records.filter((pub) => !pub.excluded).length, incomplete: false, capped: false });
     }
     if (pathname === "/api/projects/1/export/prisma") {
       return route.fulfill({

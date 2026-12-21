@@ -17,6 +17,14 @@ BibMedEd helps health professions education researchers track how they searched,
 - **Reproducible methodology** — Every pipeline step logged and exportable as a citable `.txt` file
 - **Standard exports** — .RIS (Zotero/EndNote), .CSV (Excel/Sheets), Web of Science plain text (VOSviewer/Bibliometrix), methodology log
 
+## Search and screen your own papers
+
+Start a project and enter your publication dates, or leave either boundary blank. In the query builder, enter one or two topics and check the preview. PubMed uses the exact project dates for unchanged years. Other sources use whole calendar years. A raw query applies only the dates you write into it.
+
+In **Results**, expand an abstract or open the original paper using its DOI or PMID. Search across the entire project by title, abstract, author or identifier. Choose **Include** to confirm a record or **Exclude** to record a reason. **Resume screening** shows only undecided papers. Keyboard users can press Enter on Exclude, use the arrow keys to select a reason and press Enter to save.
+
+**Undecided records remain in analysis and exports until excluded.** Review progress belongs to the project and is shared by the team. Check the project-wide PRISMA counts and any retrieval warnings before reporting. A missing citation count appears as **Unknown** and is left alone by bulk exclusion.
+
 ## User Interface Tour
 
 The screens below show the main steps of the workflow, from search to analysis.

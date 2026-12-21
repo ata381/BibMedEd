@@ -306,6 +306,14 @@ C, R² and D from the log alone. The `lotka` block is an additive field, so `sch
 made through the toggle / bulk-exclude endpoints, so a fully programmatic workflow can
 still produce a journal-quality methodology section.
 
+### Screening progress and project totals
+
+`GET /api/projects/{pid}/publications` accepts a literal search term in `q` and a `decision` filter (`all`, `undecided`, `included`, `excluded` or `in_analysis`). Filters run before pagination. Use `matching_count` for paging. The project-wide `total`, `reviewed_count`, `excluded_count` and citation counts are independent of these filters. Each item reports `source_database` and `reviewed`. The `included` filter returns confirmed inclusions. The `in_analysis` filter also includes undecided papers.
+
+To confirm an inclusion, PUT `{"excluded": false, "reviewed": true}` to the screening endpoint below. Use `{"excluded": false, "reviewed": false}` to return the record to the undecided queue. Omitting `reviewed` preserves the previous behavior. Confirmations and resets appear in the decision log. Repeating a decision leaves the log unchanged.
+
+`GET /api/projects/{pid}/export/prisma/counts` returns the project totals used by the diagram. Check `incomplete` and `capped` before reporting. Missing methodology steps can leave only saved query totals available. Unknown identification or duplicate counts are null.
+
 ### Screening decision log
 
 Every exclude, re-include and bulk-exclude appends one row per changed record to an

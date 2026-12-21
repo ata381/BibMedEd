@@ -34,6 +34,7 @@ def write_snapshot(client: TestClient, destination: Path, analysis_types: Iterab
         "/api/adapters": "api/adapters.json",
         "/api/projects": "api/projects.json",
         project_path: "api/projects/1.json",
+        f"{project_path}/export/prisma/counts": "api/projects/1/export/prisma/counts.json",
         f"{project_path}/search/latest": "api/projects/1/search/latest.json",
         f"{project_path}/publications?sort_by=citation_count&order=desc&limit=20&offset=0":
             "api/projects/1/publications.json",

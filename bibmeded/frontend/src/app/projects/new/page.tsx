@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import axios from "axios";
 import toast from "react-hot-toast";
 import { projectsApi } from "@/lib/api";
 import { useReadOnly } from "@/lib/read-only";
@@ -16,8 +17,8 @@ export default function NewProject() {
   }, [readOnly, router]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [dateStart, setDateStart] = useState("2022-01-01");
-  const [dateEnd, setDateEnd] = useState("2025-06-30");
+  const [dateStart, setDateStart] = useState("");
+  const [dateEnd, setDateEnd] = useState("");
   const [dateError, setDateError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -34,12 +35,16 @@ export default function NewProject() {
       const res = await projectsApi.create({
         name,
         description: description || undefined,
-        date_range_start: dateStart,
-        date_range_end: dateEnd,
+        date_range_start: dateStart || undefined,
+        date_range_end: dateEnd || undefined,
       });
       router.push(`/projects/${res.data.id}/search`);
-    } catch {
-      toast.error("Failed to create project. Is the backend running?");
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 422) {
+        setDateError("Check the project name and enter valid dates or leave them blank.");
+      } else {
+        toast.error("Could not save your project. Check your connection and try again.");
+      }
       setLoading(false);
     }
   };
@@ -87,6 +92,8 @@ export default function NewProject() {
                 <input
                   id="date-start"
                   type="date"
+                  min="1000-01-01"
+                  max="3000-12-31"
                   value={dateStart}
                   onChange={(e) => {
                     setDateStart(e.target.value);
@@ -101,6 +108,8 @@ export default function NewProject() {
                 <input
                   id="date-end"
                   type="date"
+                  min="1000-01-01"
+                  max="3000-12-31"
                   value={dateEnd}
                   onChange={(e) => {
                     setDateEnd(e.target.value);

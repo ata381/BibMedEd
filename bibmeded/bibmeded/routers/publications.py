@@ -1,11 +1,12 @@
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 from bibmeded.database import get_db
-from bibmeded.models import Publication, SearchProject
+from bibmeded.models import Author, Publication, SearchProject
 from bibmeded.models.screening import REVIEWER_LABEL_MAX_LENGTH
 from bibmeded.schemas.publication import (
     REVIEWER_HEADER,
@@ -26,6 +27,7 @@ from bibmeded.services.screening import (
     ScreeningState,
     apply_screening_state,
     exclude_by_citation_threshold,
+    reviewed_expression,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,34 +45,69 @@ ReviewerLabel = Annotated[
 ]
 
 @router.get("", response_model=PublicationListResponse)
-def list_publications(project_id: int, sort_by: str = Query("year", json_schema_extra={"enum": ["year", "title", "citation_count"]}),
-    order: str = Query("desc", json_schema_extra={"enum": ["asc", "desc"]}), limit: int = Query(50, ge=1, le=500),
-    offset: int = Query(0, ge=0), db: Session = Depends(get_db)):
+def list_publications(
+    project_id: int,
+    sort_by: str = Query("year", json_schema_extra={"enum": ["year", "title", "citation_count"]}),
+    order: str = Query("desc", json_schema_extra={"enum": ["asc", "desc"]}),
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    q: str = Query("", max_length=250),
+    decision: Literal["all", "included", "excluded", "undecided", "in_analysis"] = "all",
+    db: Session = Depends(get_db),
+):
+    """Filter before pagination. All counters except matching_count cover the full project."""
     project = db.get(SearchProject, project_id)
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
     query_ids = [q.id for q in project.queries]
     if not query_ids:
         return PublicationListResponse(total=0, items=[])
-    base_query = db.query(Publication).options(joinedload(Publication.authors), joinedload(Publication.journal)).filter(Publication.query_id.in_(query_ids))
-    total = base_query.count()
-    excluded_count = base_query.filter(Publication.excluded == True).count()
-    included = base_query.filter(Publication.excluded.is_(False))
-    zero_citation_count = included.filter(Publication.citation_count == 0).count()
-    missing_citation_count = included.filter(Publication.citation_count.is_(None)).count()
-    sort_col = getattr(Publication, sort_by, Publication.year)
+    base = db.query(Publication).filter(Publication.query_id.in_(query_ids))
+    reviewed = reviewed_expression()
+    included = Publication.excluded.is_(False)
+    total, excluded_count, reviewed_count, zero_citation_count, missing_citation_count = base.with_entities(
+        func.count(Publication.id),
+        func.count().filter(Publication.excluded.is_(True)),
+        func.count().filter(reviewed),
+        func.count().filter(included, Publication.citation_count == 0),
+        func.count().filter(included, Publication.citation_count.is_(None)),
+    ).one()
+
+    term = q.strip()
+    if term:
+        base = base.filter(or_(
+            *(column.icontains(term, autoescape=True) for column in (
+                Publication.title, Publication.abstract, Publication.pmid, Publication.doi,
+            )),
+            Publication.authors.any(Author.name.icontains(term, autoescape=True)),
+        ))
+    if decision == "excluded":
+        base = base.filter(Publication.excluded.is_(True))
+    elif decision == "in_analysis":
+        base = base.filter(included)
+    elif decision == "included":
+        base = base.filter(included, reviewed)
+    elif decision == "undecided":
+        base = base.filter(~reviewed)
+    matched = base.count() if term or decision != "all" else total
+    sort_col = {"title": Publication.title, "citation_count": Publication.citation_count}.get(sort_by, Publication.year)
     if order == "desc":
         sort_col = sort_col.desc()
         id_col = Publication.id.desc()
     else:
         sort_col = sort_col.asc()
         id_col = Publication.id.asc()
-    publications = base_query.order_by(sort_col, id_col).offset(offset).limit(limit).all()
+    publications = (
+        base.add_columns(reviewed)
+        .options(joinedload(Publication.authors), joinedload(Publication.journal))
+        .order_by(sort_col.nulls_last(), id_col).offset(offset).limit(limit).all()
+    )
     items = []
     skipped = 0
-    for pub in publications:
+    for pub, is_reviewed in publications:
         try:
             item = PublicationResponse(
+                source_database=pub.source_database, reviewed=is_reviewed,
                 id=pub.id, pmid=pub.pmid or "", doi=pub.doi, title=pub.title or "Untitled",
                 abstract=pub.abstract, year=pub.year, publication_type=pub.publication_type,
                 citation_count=pub.citation_count, excluded=pub.excluded,
@@ -85,6 +122,7 @@ def list_publications(project_id: int, sort_by: str = Query("year", json_schema_
     if skipped:
         logger.info("list_publications: %d malformed publications skipped out of %d returned", skipped, len(publications))
     return PublicationListResponse(total=total, excluded_count=excluded_count, items=items,
+                                   matching_count=matched, reviewed_count=reviewed_count,
                                    zero_citation_count=zero_citation_count, missing_citation_count=missing_citation_count)
 
 
@@ -140,7 +178,7 @@ def set_screening_state(
         if body.excluded
         else INCLUDED
     )
-    apply_screening_state(db, pub, target, reviewer=reviewer, source=TOGGLE_SOURCE)
+    apply_screening_state(db, pub, target, reviewer=reviewer, source=TOGGLE_SOURCE, reviewed=body.reviewed)
     db.commit()
     return ToggleExcludeResponse(
         id=pub.id,
