@@ -3,7 +3,7 @@
 Every change to a publication's ``excluded`` / ``exclusion_reason`` /
 ``screening_stage`` goes through this module, which writes one
 ``ScreeningDecision`` per changed publication in the caller's transaction and
-none when the requested state equals the current one.
+none when both screening state and explicit review progress are unchanged.
 """
 
 from __future__ import annotations
@@ -65,6 +65,17 @@ def _decision_values(previous: ScreeningState, target: ScreeningState) -> dict:
     }
 
 
+def reviewed_expression():
+    """Exclusions and legacy reversals count as decisions. Untouched rows do not."""
+    latest = (
+        select(func.coalesce(ScreeningDecision.criteria["reviewed"].as_boolean(), True))
+        .where(ScreeningDecision.publication_id == Publication.id,
+               ScreeningDecision.project_id == Publication.project_id)
+        .order_by(ScreeningDecision.id.desc()).limit(1).correlate(Publication).scalar_subquery()
+    )
+    return Publication.excluded.is_(True) | latest.is_(True)
+
+
 def apply_screening_state(
     db: Session,
     pub: Publication,
@@ -72,21 +83,30 @@ def apply_screening_state(
     *,
     reviewer: str | None,
     source: str,
+    reviewed: bool | None = None,
 ) -> ScreeningDecision | None:
     """Move ``pub`` to ``target`` and log the change; return None for a no-op.
 
     Does not commit, so the state change and its decision land together.
     """
     previous = current_state(pub)
+    criteria = None
     if previous == target:
-        return None
+        if reviewed is None or target.excluded:
+            return None
+        current = db.scalar(select(reviewed_expression()).where(Publication.id == pub.id))
+        if current == reviewed:
+            return None
+        criteria = {"reviewed": reviewed}
+    elif reviewed is False:
+        criteria = {"reviewed": False}
     decision = ScreeningDecision(
         project_id=pub.project_id,
         publication_id=pub.id,
         decided_at=_now_utc(),
         reviewer=reviewer,
         source=source,
-        criteria=None,
+        criteria=criteria,
         **_decision_values(previous, target),
     )
     pub.excluded = target.excluded

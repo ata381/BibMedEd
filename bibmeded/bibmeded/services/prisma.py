@@ -16,6 +16,7 @@ from html import escape
 from typing import Iterable, Mapping
 
 from bibmeded.models.methodology import MethodologyStep
+from bibmeded.models.project import QueryStatus, SearchQuery
 from bibmeded.models.publication import NOT_RETRIEVED_REASON, SCREENING_STAGES
 
 TITLE_ABSTRACT = "title_abstract"
@@ -129,6 +130,10 @@ class PrismaCounts:
     unrecorded_stage: int = 0
     unrecorded_not_retrieved: int = 0
     included: int = 0
+    incomplete: bool = False
+    unknown_identified: bool = False
+    unknown_duplicates: bool = False
+    capped: bool = False
 
     @property
     def total_identified(self) -> int:
@@ -147,6 +152,7 @@ def compute_counts(
     steps: Iterable[MethodologyStep],
     exclusion_summary: ExclusionSummary | None = None,
     included_override: int | None = None,
+    queries: Iterable[SearchQuery] = (),
 ) -> PrismaCounts:
     """Reduce a project's methodology steps to PRISMA flow-diagram counts.
 
@@ -156,13 +162,8 @@ def compute_counts(
         upstream-only matches are removed before screening, separately from
         fetch failures and deduplication.
       - ``dedup`` → "Duplicates removed before screening".
-      - ``enrichment.records_affected`` → folded into "Other reasons removed
-        before screening" (e.g., DOI resolution misses, iCite lookup failures).
-        This is a pragmatic mapping rather than strict PRISMA 2020 — there is no
-        dedicated PRISMA box for "enrichment failed", but a researcher cannot
-        screen a record we couldn't enrich, so we treat the loss as
-        pre-screening removal. Methodology log preserves the original phase
-        label, so the exact cause is auditable.
+      - Legacy enrichment drops count as pre-screening removals. A failed
+        iCite lookup leaves persisted publications available for screening.
       - ``fetch`` (``records_in - records_out``) → residual folded into "Other
         reasons removed before screening". The worker's fetch step covers ids
         that never became a persisted record (parse failures, per-record
@@ -199,6 +200,7 @@ def compute_counts(
                 counts.identified_by_source.get(step.source, 0) + step.records_out
             )
             retrieved_ids = (step.parameters or {}).get("retrieved_ids", step.records_out)
+            counts.capped |= bool((step.parameters or {}).get("capped")) or step.records_out > retrieved_ids
             counts.other_removed_before_screening += max(step.records_out - retrieved_ids, 0)
         elif step.phase == "dedup":
             counts.duplicates_removed += step.records_affected
@@ -206,7 +208,9 @@ def compute_counts(
                 dedup_affected_by_query.get(step.query_id, 0) + step.records_affected
             )
         elif step.phase == "enrichment":
-            counts.other_removed_before_screening += step.records_affected
+            # Missing iCite metadata never removes the already persisted publication.
+            if not (step.source == "icite" and (step.parameters or {}).get("status") == "failed"):
+                counts.other_removed_before_screening += step.records_affected
         elif step.phase == "exclusion":
             if _step_stage(step) == FULL_TEXT:
                 full_text_from_steps += step.records_affected
@@ -218,6 +222,27 @@ def compute_counts(
                 fetch_loss_by_query[step.query_id] = (
                     fetch_loss_by_query.get(step.query_id, 0) + loss
                 )
+
+    # Older databases may have per-query totals without the underlying search
+    # steps. Keep these out of the audit log and label the diagram as partial.
+    logged = {s.query_id for s in steps if s.phase == "search"}
+    for query in queries:
+        complete = query.status == QueryStatus.completed
+        if not complete or query.id not in logged:
+            counts.incomplete = True
+        if query.id in logged:
+            continue
+        if not complete or query.raw_result_count is None:
+            counts.unknown_identified = True
+        else:
+            source = query.database
+            counts.identified_by_source[source] = counts.identified_by_source.get(source, 0) + query.raw_result_count
+        if query.id not in dedup_affected_by_query:
+            if not complete or query.duplicate_count is None:
+                counts.unknown_duplicates = True
+            else:
+                counts.duplicates_removed += query.duplicate_count
+                dedup_affected_by_query[query.id] = query.duplicate_count
 
     for query_id, loss in fetch_loss_by_query.items():
         already_explained_by_dedup = dedup_affected_by_query.get(query_id, 0)
@@ -373,14 +398,18 @@ def _layout(counts: PrismaCounts) -> list[_MainBox]:
     identified_lines = [
         f"{src}: {n}" for src, n in counts.identified_by_source.items()
     ] or ["(no source-level counts available)"]
+    if counts.incomplete:
+        identified_lines.append("Incomplete history — verify before reporting")
     identified = _MainBox(
-        title=f"Records identified ({counts.total_identified})",
+        title=f"Records identified ({'unknown' if counts.unknown_identified else counts.total_identified})",
         lines=identified_lines,
         height=box_height(len(identified_lines) + 1),
     )
 
     removed_lines = []
-    if counts.duplicates_removed:
+    if counts.unknown_duplicates:
+        removed_lines.append("Duplicate count unknown")
+    elif counts.duplicates_removed:
         removed_lines.append(f"Duplicates removed: {counts.duplicates_removed}")
     if counts.other_removed_before_screening:
         removed_lines.append(
@@ -389,7 +418,8 @@ def _layout(counts: PrismaCounts) -> list[_MainBox]:
     if not removed_lines:
         removed_lines.append("None")
     removed = _MainBox(
-        title=f"Records removed before screening ({counts.duplicates_removed + counts.other_removed_before_screening})",
+        title="Records removed before screening (unknown)" if counts.unknown_duplicates else
+              f"Records removed before screening ({counts.duplicates_removed + counts.other_removed_before_screening})",
         lines=removed_lines,
         height=box_height(len(removed_lines)),
     )
@@ -418,19 +448,22 @@ def _layout(counts: PrismaCounts) -> list[_MainBox]:
     )
     full_text_lines = _reason_lines(counts.excluded_full_text_by_reason) or ["Reasons not recorded"]
 
+    def derived(value: int) -> str:
+        return "unknown" if counts.unknown_identified or counts.unknown_duplicates else str(value)
+
     return [
         identified,
         removed,
         main_box(
-            f"Records screened ({counts.screened})",
+            f"Records screened ({derived(counts.screened)})",
             side_box("Records excluded", counts.excluded_in_screening, title_abstract_lines),
         ),
         main_box(
-            f"Reports sought for retrieval ({counts.reports_sought})",
+            f"Reports sought for retrieval ({derived(counts.reports_sought)})",
             side_box("Reports not retrieved", counts.reports_not_retrieved, not_retrieved_lines),
         ),
         main_box(
-            f"Reports assessed for eligibility ({counts.reports_assessed})",
+            f"Reports assessed for eligibility ({derived(counts.reports_assessed)})",
             side_box("Reports excluded", counts.excluded_full_text, full_text_lines),
         ),
         main_box(f"Studies included in review ({counts.included})"),

@@ -72,7 +72,11 @@ export function stageForReason(reason: ExclusionReason, selected: ScreeningStage
   return reason === NOT_RETRIEVED_REASON ? "full_text" : selected;
 }
 
+export type DecisionFilter = "all" | "undecided" | "included" | "excluded" | "in_analysis";
+
 export interface Publication {
+  source_database: string;
+  reviewed: boolean;
   id: number;
   pmid: string;
   doi: string | null;
@@ -136,22 +140,42 @@ export const searchApi = {
     api.get<SearchStatus>(`/api/projects/${projectId}/search/latest`),
 };
 
+interface PublicationPage {
+  total: number;
+  matching_count: number;
+  reviewed_count: number;
+  excluded_count: number;
+  zero_citation_count: number;
+  missing_citation_count: number;
+  items: Publication[];
+}
+
 export const publicationsApi = {
-  list: (projectId: number, params?: { sort_by?: string; order?: string; limit?: number; offset?: number }) =>
-    api.get<{ total: number; excluded_count: number; zero_citation_count: number; missing_citation_count: number; items: Publication[] }>(`/api/projects/${projectId}/publications`, { params }),
-  toggleExclude: (projectId: number, publicationId: number, reason?: ExclusionReason, screeningStage?: ScreeningStage) =>
-    api.patch<{
-      id: number;
-      excluded: boolean;
-      exclusion_reason: ExclusionReason | null;
-      screening_stage: ScreeningStage | null;
-    }>(
-      `/api/projects/${projectId}/publications/${publicationId}/exclude`,
-      {
-        ...(reason ? { reason } : {}),
-        ...(screeningStage ? { screening_stage: screeningStage } : {}),
-      },
-    ),
+  list: async (projectId: number, params?: {
+    sort_by?: string; order?: string; limit?: number; offset?: number; q?: string; decision?: DecisionFilter;
+  }, signal?: AbortSignal) => {
+    const response = await api.get<PublicationPage>(`/api/projects/${projectId}/publications`, {
+      params: isPagesDemo ? undefined : params, signal,
+    });
+    if (isPagesDemo && params) {
+      // The static snapshot contains the entire demo corpus.
+      const term = params.q?.toLowerCase() ?? "";
+      const items = response.data.items.filter((pub) => {
+        const status = pub.excluded ? "excluded" : pub.reviewed ? "included" : "undecided";
+        return (!params.decision || params.decision === "all" || params.decision === status ||
+          (params.decision === "in_analysis" && !pub.excluded)) &&
+          [pub.title, pub.abstract, pub.doi, pub.pmid, ...pub.authors.map((author) => author.name)]
+            .some((value) => value?.toLowerCase().includes(term));
+      });
+      const offset = params.offset ?? 0;
+      response.data.matching_count = items.length;
+      response.data.items = items.slice(offset, offset + (params.limit ?? items.length));
+    }
+    return response;
+  },
+  screen: (projectId: number, publicationId: number, reviewed: boolean, reason?: ExclusionReason, screening_stage?: ScreeningStage) =>
+    api.put(`/api/projects/${projectId}/publications/${publicationId}/screening`,
+      reason ? { excluded: true, reason, screening_stage } : { excluded: false, reviewed }),
   bulkExclude: (projectId: number, citationThreshold: number, reason: ExclusionReason = "other") =>
     api.post<{ excluded_count: number; reason: ExclusionReason; screening_stage: ScreeningStage }>(
       `/api/projects/${projectId}/publications/bulk-exclude`,
@@ -173,7 +197,17 @@ export const adaptersApi = {
 const exportUrl = (projectId: number, route: string, filename: string) =>
   `${apiBaseUrl}/api/projects/${projectId}/export/${isPagesDemo ? filename : route}`;
 
+export interface FlowSummary {
+  identified: number | null;
+  duplicates: number | null;
+  other_removed: number | null;
+  included: number;
+  incomplete: boolean;
+  capped: boolean;
+}
+
 export const exportApi = {
+  flow: (projectId: number) => api.get<FlowSummary>(`/api/projects/${projectId}/export/prisma/counts`),
   csvUrl: (projectId: number) => exportUrl(projectId, "csv", "sample.csv"),
   risUrl: (projectId: number) => exportUrl(projectId, "ris", "sample.ris"),
   wosUrl: (projectId: number) => exportUrl(projectId, "wos", "sample-wos.txt"),

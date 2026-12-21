@@ -194,7 +194,7 @@ function EmptyWorkspace({ creatingSample, onCreateSample, readOnly }: { creating
 }
 
 function yearOf(date: string | null) {
-  return date ? new Date(date).getFullYear() : "—";
+  return date ? date.slice(0, 4) : "—";
 }
 
 function ProjectRow({ project, onDelete }: { project: Project; onDelete?: (p: Project) => void }) {

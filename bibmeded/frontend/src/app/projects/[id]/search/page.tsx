@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import axios from "axios";
 import toast from "react-hot-toast";
-import { searchApi, adaptersApi, projectsApi, AdapterInfo } from "@/lib/api";
+import { searchApi, adaptersApi, projectsApi, AdapterInfo, Project } from "@/lib/api";
 import { fetchReadOnly, useReadOnly } from "@/lib/read-only";
 import { Badge, Button, ConfirmDialog, Icon, PageHeader } from "@/components/ui";
 
@@ -13,8 +13,11 @@ const POLL_INTERVAL_MS = 2000;
 const REDIRECT_DELAY_MS = 500;
 const PUBMED_TAGS = ["[Mesh]", "[tiab]", "[PDAT]", "[AU]", "[TA]"];
 const OPERATORS = ["AND", "OR", "NOT"];
-const DEFAULT_YEAR_START = "2022";
-const DEFAULT_YEAR_END = "2025";
+const validYear = (year: string) => !year || (/^\d{4}$/.test(year) && +year >= 1000 && +year <= 3000);
+
+function bound(year: string, date: string | null, fallback: string) {
+  return date && date.slice(0, 4) === year ? date.replaceAll("-", "/") : year + fallback;
+}
 const SEARCH_START_ERROR = "Could not start search. Is the backend running?";
 // The bundled sample project's stored query is display metadata, not a runnable
 // adapter, so it is only ever loaded into the raw editor and never set as `source`.
@@ -48,13 +51,18 @@ const MODE_CLASSES = (active: boolean) =>
 
 export default function SearchConfig() {
   const params = useParams<{ id: string }>();
+  return <SearchEditor key={params.id} projectId={Number(params.id)} />;
+}
+
+function SearchEditor({ projectId }: { projectId: number }) {
   const router = useRouter();
-  const projectId = Number(params.id);
-  const [topicA, setTopicA] = useState('"Artificial Intelligence" OR "AI" OR "Machine Learning"');
-  const [topicB, setTopicB] = useState('"Medical Education" OR "Curriculum"');
+  const [project, setProject] = useState<Project | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [topicA, setTopicA] = useState("");
+  const [topicB, setTopicB] = useState("");
   const [operator, setOperator] = useState("AND");
-  const [yearStart, setYearStart] = useState(DEFAULT_YEAR_START);
-  const [yearEnd, setYearEnd] = useState(DEFAULT_YEAR_END);
+  const [yearStart, setYearStart] = useState("");
+  const [yearEnd, setYearEnd] = useState("");
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ found: number; fetched: number; total: number } | null>(null);
@@ -65,11 +73,16 @@ export default function SearchConfig() {
   const [source, setSource] = useState("pubmed");
   const [sampleStrategy, setSampleStrategy] = useState(false);
 
-  // PubMed uses field tags like [PDAT]; OpenAlex and others use plain text search.
-  const pubmedQuery = `(${topicA}) ${operator} (${topicB}) AND ("${yearStart}/01/01"[PDAT] : "${yearEnd}/12/31"[PDAT])`;
-  const genericQuery = `(${topicA}) ${operator} (${topicB})`;
-  const builtQuery = source === "pubmed" ? pubmedQuery : genericQuery;
+  const datesValid = validYear(yearStart) && validYear(yearEnd) && !(yearStart && yearEnd && yearStart > yearEnd);
+  const start = bound(yearStart || "1000", project?.date_range_start ?? null, "/01/01");
+  const end = bound(yearEnd || "3000", project?.date_range_end ?? null, "/12/31");
+  const partial = !start.endsWith("/01/01") || !end.endsWith("/12/31");
+  const terms = [topicA.trim(), topicB.trim()].filter(Boolean).map((term) => `(${term})`).join(` ${operator} `);
+  const dateFilter = source === "pubmed" && (yearStart || yearEnd)
+    ? ` AND ("${start}"[PDAT] : "${end}"[PDAT])` : "";
+  const builtQuery = terms && datesValid ? terms + dateFilter : "";
   const queryString = advancedMode ? rawQuery : builtQuery;
+  const canRun = Boolean(queryString.trim()) && queryString.length <= 10000;
   const sourceName = adapters.find((a) => a.name === source)?.display_name || source;
 
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -93,42 +106,31 @@ export default function SearchConfig() {
 
   useEffect(() => {
     let active = true;
-    let hydrated = false;
-    searchApi
-      .latest(projectId)
-      .then(async (res) => {
-        const { query_string, database } = res.data;
-        if (!active || database !== SAMPLE_DATABASE || !query_string) return;
-        const project = await projectsApi
-          .get(projectId)
-          .then((r) => r.data)
-          .catch(() => null);
-        if (!active) return;
-        hydrated = true;
-        setRawQuery(query_string);
+    Promise.all([
+      projectsApi.get(projectId),
+      searchApi.latest(projectId).catch((error) => {
+        if (axios.isAxiosError(error) && error.response?.status === 404) return null;
+        throw error;
+      }),
+    ]).then(([{ data }, latest]) => {
+      if (!active) return;
+      setProject(data);
+      setYearStart(data.date_range_start?.slice(0, 4) ?? "");
+      setYearEnd(data.date_range_end?.slice(0, 4) ?? "");
+      const strategy = latest?.data;
+      if (strategy?.database === SAMPLE_DATABASE && strategy.query_string) {
+        setRawQuery(strategy.query_string);
         setAdvancedMode(true);
-        setSource("pubmed");
         setSampleStrategy(true);
-        if (project?.date_range_start) setYearStart(project.date_range_start.slice(0, 4));
-        if (project?.date_range_end) setYearEnd(project.date_range_end.slice(0, 4));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      // Without a remount on `[id]` changes, the sample strategy would otherwise
-      // carry over into the next project's editor.
-      if (hydrated) {
-        setRawQuery("");
-        setAdvancedMode(false);
-        setSampleStrategy(false);
-        setYearStart(DEFAULT_YEAR_START);
-        setYearEnd(DEFAULT_YEAR_END);
       }
-    };
+    }).catch(() => {
+      if (active) setLoadError(true);
+    });
+    return () => { active = false; };
   }, [projectId]);
 
   const handleSearch = useCallback(async () => {
-    if (await fetchReadOnly()) return;
+    if (!canRun || await fetchReadOnly() || cancelledRef.current) return;
     setLoading(true);
     setStatus("Submitting search...");
     try {
@@ -136,8 +138,8 @@ export default function SearchConfig() {
         projectId,
         queryString,
         source,
-        advancedMode ? undefined : yearStart,
-        advancedMode ? undefined : yearEnd,
+        advancedMode ? undefined : yearStart || undefined,
+        advancedMode ? undefined : yearEnd || undefined,
       );
       if (cancelledRef.current) return;
       const queryId = res.data.query_id;
@@ -190,9 +192,12 @@ export default function SearchConfig() {
       setLoading(false);
       toast.error(searchStartErrorMessage(error));
     }
-  }, [projectId, queryString, source, yearStart, yearEnd, advancedMode, router]);
+  }, [projectId, queryString, source, yearStart, yearEnd, advancedMode, router, canRun]);
 
   const [confirmDiscardRaw, setConfirmDiscardRaw] = useState(false);
+
+  if (loadError) return <p role="alert">Could not load the project and its search settings. Reload to try again.</p>;
+  if (!project) return <p role="status">Loading search settings…</p>;
 
   const switchToBuilder = () => {
     if (advancedMode && rawQuery && rawQuery !== builtQuery) {
@@ -264,6 +269,7 @@ export default function SearchConfig() {
                   ? "Paste or write your full PubMed/MEDLINE query with MeSH terms, field tags, and Boolean operators."
                   : `Enter your search query for ${sourceName}. Use plain text keywords and Boolean operators.`}
               </p>
+              <p className="text-sm mb-3">Only dates written in the raw query apply.</p>
               <label htmlFor="raw-query" className="sr-only">
                 Raw query
               </label>
@@ -301,6 +307,13 @@ export default function SearchConfig() {
               <Section number="01" title="Research topics">
                 <div className="space-y-4">
                   <div>
+                    {!topicA && !topicB && (
+                      <button type="button" className="text-sm underline min-h-7 mb-4 cursor-pointer" onClick={() => {
+                        setTopicA('"Artificial Intelligence" OR "AI" OR "Machine Learning"');
+                        setTopicB('"Medical Education" OR "Curriculum"');
+                        setOperator("AND");
+                      }}>Use example topics</button>
+                    )}
                     <label htmlFor="topic-a" className="block text-sm font-semibold text-on-surface mb-2">
                       Topic A
                     </label>
@@ -324,7 +337,7 @@ export default function SearchConfig() {
                   </div>
                   <div>
                     <label htmlFor="topic-b" className="block text-sm font-semibold text-on-surface mb-2">
-                      Topic B
+                      Topic B <span className="font-normal">(optional)</span>
                     </label>
                     <input id="topic-b" value={topicB} onChange={(e) => setTopicB(e.target.value)} className="field font-mono text-sm" />
                   </div>
@@ -332,6 +345,14 @@ export default function SearchConfig() {
               </Section>
 
               <Section number="02" title="Publication years">
+                <p className="text-sm text-on-surface-muted mb-3">Dates come from your project. Changing a year uses the full year for that boundary.</p>
+                {partial && (
+                  <p role="status" className="mb-3 text-sm font-semibold">
+                    {source === "pubmed" ? "The preview uses exact project dates for unchanged years." :
+                      `${sourceName} uses whole years. This search extends beyond your project dates.`}
+                  </p>
+                )}
+                {!datesValid && <p role="alert" className="text-danger mb-2">Use years from 1000 to 3000, with the start no later than the end.</p>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-lg">
                   <YearField id="year-start" label="Start year" value={yearStart} onChange={setYearStart} />
                   <YearField id="year-end" label="End year" value={yearEnd} onChange={setYearEnd} />
@@ -371,23 +392,14 @@ export default function SearchConfig() {
               <span className="text-xs text-on-ink-muted">{sourceName}</span>
             </div>
             <div className="bg-code-bg text-code-fg font-mono text-xs leading-relaxed rounded-[var(--radius-md)] p-4 border border-code-border whitespace-pre-wrap break-words">
-              {advancedMode ? (
-                rawQuery || <span className="text-code-muted italic">Enter your raw query...</span>
-              ) : source === "pubmed" ? (
-                <>
-                  ({topicA}) <span className="text-secondary font-bold">{operator}</span> ({topicB}){" "}
-                  <span className="text-secondary font-bold">AND</span> (&quot;{yearStart}/01/01&quot;[PDAT] : &quot;{yearEnd}/12/31&quot;[PDAT])
-                </>
-              ) : (
-                <>
-                  ({topicA}) <span className="text-secondary font-bold">{operator}</span> ({topicB})
-                  <br />
-                  <span className="text-code-muted">+ date filter: {yearStart}–{yearEnd}</span>
-                </>
+              {queryString || <span className="text-code-muted italic">{advancedMode ? "Enter your raw query" : "Enter a topic and check the dates"}</span>}
+              {!advancedMode && source !== "pubmed" && (yearStart || yearEnd) && datesValid && (
+                <div className="text-code-muted">Year filter {yearStart || "Any"} – {yearEnd || "Any"}</div>
               )}
+              {queryString.length > 10000 && <p role="alert">Shorten the query to 10,000 characters or fewer.</p>}
             </div>
             <p className="mt-3 text-xs text-on-ink-muted">
-              Up to {MAX_RESULTS.toLocaleString()} records per run. The results page warns if the database returned more.
+              Up to {MAX_RESULTS.toLocaleString()} records per run. Check results at the limit for missing records.
             </p>
             {status && (
               <div className="mt-5" role="status" aria-live="polite" aria-atomic="true">
@@ -418,7 +430,7 @@ export default function SearchConfig() {
               fullWidth
               className="mt-6"
               onClick={handleSearch}
-              disabled={loading || readOnly}
+              disabled={loading || readOnly || !canRun}
               loading={loading}
               trailingIcon="arrowRight"
             >
@@ -457,8 +469,8 @@ function YearField({ id, label, value, onChange }: { id: string; label: string; 
         <input
           id={id}
           type="number"
-          min="1900"
-          max="2100"
+          min="1000"
+          max="3000"
           inputMode="numeric"
           value={value}
           onChange={(e) => onChange(e.target.value)}

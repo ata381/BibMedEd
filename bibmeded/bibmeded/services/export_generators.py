@@ -13,14 +13,13 @@ import zipfile
 from collections import Counter
 from datetime import date, datetime, timezone
 
-from bibmeded.models import Publication, ScreeningDecision
-from bibmeded.models import Publication
+from bibmeded.models import Publication, ScreeningDecision, SearchQuery
 from bibmeded.models.author import Affiliation
 from bibmeded.models.keyword import KeywordType
 from bibmeded.models.methodology import MethodologyStep
 from bibmeded.services.cleaning import explicit_country_suffix
 from bibmeded.services.reporting_checklist import generate_biblio, generate_prisma_s
-from bibmeded.services.prisma import ExclusionSummary, compute_counts, render_svg, summarize_exclusions
+from bibmeded.services.prisma import ExclusionSummary, PrismaCounts, compute_counts, render_svg, summarize_exclusions
 from bibmeded.services.screening import BULK_EXCLUDE_PHASE, BULK_EXCLUDE_SOURCE, ScreeningDecisionLog
 
 
@@ -560,6 +559,8 @@ def _utc_stamp(moment: datetime, timespec: str = "seconds") -> str:
 
 
 def _decision_action(decision: ScreeningDecision) -> str:
+    if decision.criteria and "reviewed" in decision.criteria:
+        return "confirm" if decision.criteria["reviewed"] else "reset"
     if decision.excluded == decision.previous_excluded:
         return "change"
     return "exclude" if decision.excluded else "re-include"
@@ -587,6 +588,8 @@ def _decision_count_lines(decisions: tuple[ScreeningDecision, ...]) -> list[str]
         f"  Decisions logged: {len(decisions)}",
         f"    Exclusions: {actions['exclude']}",
         f"    Reversals (excluded record re-included): {actions['re-include']}",
+        *([f"    Confirmed inclusions: {actions['confirm']}"] if actions["confirm"] else []),
+        *([f"    Returned to undecided: {actions['reset']}"] if actions["reset"] else []),
         f"    Reason or stage changes: {actions['change']}",
         f"  First decision: {_utc_stamp(min(_as_utc(d.decided_at) for d in decisions))}",
         f"  Last decision: {_utc_stamp(max(_as_utc(d.decided_at) for d in decisions))}",
@@ -915,14 +918,24 @@ def generate_methodology(
     return "\n".join(lines)
 
 
+def project_prisma_counts(
+    steps: list[MethodologyStep],
+    exclusion_summary: ExclusionSummary | None,
+    included_count: int | None,
+    queries: list[SearchQuery] | None = None,
+) -> PrismaCounts:
+    pipeline_steps, _ = _split_bulk_exclude_steps(steps)
+    return compute_counts(pipeline_steps, exclusion_summary=exclusion_summary, included_override=included_count,
+                          queries=queries or ())
+
+
 def generate_prisma_svg(
     project_name: str,
     steps: list[MethodologyStep],
     exclusion_summary: ExclusionSummary | None = None,
     included_count: int | None = None,
 ) -> str:
-    pipeline_steps, _ = _split_bulk_exclude_steps(steps)
-    counts = compute_counts(pipeline_steps, exclusion_summary=exclusion_summary, included_override=included_count)
+    counts = project_prisma_counts(steps, exclusion_summary, included_count)
     return render_svg(counts, project_name)
 
 
@@ -936,6 +949,7 @@ def generate_bundle(
     *,
     biblio: str | None = None,
     prisma_s: str | None = None,
+    prisma_svg: str | None = None,
 ) -> bytes:
     """Produce a single .zip containing CSV, RIS, WoS plain text, JSON, methodology .txt, PRISMA .svg,
     the screening decision log CSV (when ``decision_log`` is given), and a manifest."""
@@ -959,7 +973,9 @@ def generate_bundle(
             f"{slug}-methodology-{stamp}.txt",
             generate_methodology(project_name, steps, exclusion_summary, decision_log, author_productivity),
         )
-        zf.writestr(f"{slug}-prisma-{stamp}.svg", generate_prisma_svg(project_name, steps, exclusion_summary, included_count=included_count))
+        zf.writestr(f"{slug}-prisma-{stamp}.svg", prisma_svg or generate_prisma_svg(
+            project_name, steps, exclusion_summary, included_count=included_count,
+        ))
         zf.writestr(biblio_name, biblio if biblio is not None else generate_biblio(
             project_name, steps, exclusions=exclusion_summary, included_count=included_count,
         ))

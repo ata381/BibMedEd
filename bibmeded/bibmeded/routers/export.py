@@ -4,6 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -20,11 +21,12 @@ from bibmeded.services.export_generators import (
     generate_csv,
     generate_json,
     generate_methodology,
-    generate_prisma_svg,
+    project_prisma_counts,
     generate_ris,
     generate_wos_plaintext,
     slugify,
 )
+from bibmeded.services.prisma import PrismaCounts, render_svg
 from bibmeded.services.screening import ScreeningDecisionLog, load_decision_log
 from bibmeded.services.reporting_checklist import generate_biblio, generate_prisma_s
 
@@ -180,8 +182,16 @@ def export_json(project_id: int, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/prisma")
-def export_prisma(project_id: int, db: Session = Depends(get_db)):
+class FlowSummary(BaseModel):
+    identified: int | None
+    duplicates: int | None
+    other_removed: int | None
+    included: int
+    incomplete: bool
+    capped: bool
+
+
+def _project_flow(project_id: int, db: Session) -> tuple[SearchProject, PrismaCounts]:
     project, steps = _get_project_and_steps(project_id, db)
     exclusion_summary = _get_exclusion_summary(project_id, db)
     # Override the methodology-log "included" only when there's a real corpus to count;
@@ -199,9 +209,28 @@ def export_prisma(project_id: int, db: Session = Depends(get_db)):
             .filter(Publication.query_id.in_(query_ids), Publication.excluded == False)
             .count()
         )
+    return project, project_prisma_counts(steps, exclusion_summary, included_count, project.queries)
+
+
+@router.get("/prisma/counts")
+def prisma_counts(project_id: int, db: Session = Depends(get_db)) -> FlowSummary:
+    _, counts = _project_flow(project_id, db)
+    return FlowSummary(
+        identified=None if counts.unknown_identified else counts.total_identified,
+        duplicates=None if counts.unknown_duplicates else counts.duplicates_removed,
+        other_removed=counts.other_removed_before_screening,
+        included=counts.included,
+        incomplete=counts.incomplete,
+        capped=counts.capped,
+    )
+
+
+@router.get("/prisma")
+def export_prisma(project_id: int, db: Session = Depends(get_db)):
+    project, counts = _project_flow(project_id, db)
     filename = f"{slugify(project.name)}-prisma-{date.today().isoformat()}.svg"
     return StreamingResponse(
-        iter([generate_prisma_svg(project.name, steps, exclusion_summary, included_count=included_count)]),
+        iter([render_svg(counts, project.name)]),
         media_type="image/svg+xml",
         headers=_attachment(filename),
     )
@@ -242,12 +271,15 @@ def export_bundle(project_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Corpus changed during export. Please retry.")
     author_productivity["corpus_fingerprint"] = fingerprint
     decision_log = _get_decision_log(project, db, with_publications=True)
+    included = len(pubs) if pubs or exclusion_summary else None
+    flow = project_prisma_counts(steps, exclusion_summary, included, project.queries)
     filename = f"{slugify(project.name)}-bundle-{date.today().isoformat()}.zip"
     return StreamingResponse(
         iter([generate_bundle(
             project.name, pubs, steps, exclusion_summary, decision_log, author_productivity,
             biblio=_biblio_for_project(project, steps, exclusion_summary, len(pubs), db),
             prisma_s=generate_prisma_s(project.name, steps, queries=project.queries),
+            prisma_svg=render_svg(flow, project.name),
         )]),
         media_type="application/zip",
         headers=_attachment(filename),
