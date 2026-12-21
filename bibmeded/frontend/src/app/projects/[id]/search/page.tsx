@@ -72,6 +72,7 @@ function SearchEditor({ projectId }: { projectId: number }) {
   const [adapters, setAdapters] = useState<AdapterInfo[]>([]);
   const [source, setSource] = useState("pubmed");
   const [sampleStrategy, setSampleStrategy] = useState(false);
+  const [imported, setImported] = useState(false);
 
   const datesValid = validYear(yearStart) && validYear(yearEnd) && !(yearStart && yearEnd && yearStart > yearEnd);
   const start = bound(yearStart || "1000", project?.date_range_start ?? null, "/01/01");
@@ -118,6 +119,7 @@ function SearchEditor({ projectId }: { projectId: number }) {
       setYearStart(data.date_range_start?.slice(0, 4) ?? "");
       setYearEnd(data.date_range_end?.slice(0, 4) ?? "");
       const strategy = latest?.data;
+      setImported(strategy?.database === "import");
       if (strategy?.database === SAMPLE_DATABASE && strategy.query_string) {
         setRawQuery(strategy.query_string);
         setAdvancedMode(true);
@@ -218,7 +220,9 @@ function SearchEditor({ projectId }: { projectId: number }) {
       <PageHeader
         eyebrow="Step 1 · Search strategy"
         title="Search strategy"
-        lede="Compose a Boolean query with field tags, pick a database, and run it. Every parameter — including the exact query string — is written to the methodology log."
+        lede={imported
+          ? "This project started with a file import. Open Results to screen the imported references. Running a database search here adds records to the same project and logs the new query."
+          : "Compose a Boolean query with field tags, pick a database, and run it. Every parameter — including the exact query string — is written to the methodology log."}
       />
 
       <div role="group" aria-label="Query mode" className="flex items-end gap-6 border-b border-divider">

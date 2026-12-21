@@ -4,9 +4,20 @@
 
 BibMedEd helps health professions education researchers track how they searched, screened, and analyzed the literature. Export a methods log, a PRISMA flow diagram, and reporting files you can use to prepare your manuscript.
 
-[Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button .md-button--primary }
-[Sample walkthrough](sample-review.md){ .md-button }
+[Analyze your files](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary }
+[Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button }
 [Install BibMedEd](deploy.md#quick-start){ .md-button }
+
+## Import references
+
+Already have a collection in a reference manager? Export it as UTF-8 RIS or BibTeX. You can [analyze your files](https://ata381.github.io/BibMedEd/demo/import/) without an account or installation. To explore BibMedEd without your own data, follow the [sample walkthrough](sample-review.md).
+
+1. Choose or drop up to 50 files (`.ris`, `.bib` or `.bibtex`). The combined limits are 10 MiB and 10,000 entries before deduplication.
+2. Check the preview and warnings for skipped entries. BibMedEd matches exact normalized DOIs or PMIDs. It keeps the first record’s metadata and can fill a missing identifier from a later match. Papers without shared identifiers may appear twice.
+3. Search the list and use **Exclude** or **Restore** to adjust the collection. Choose **Analyze in browser** to see publication years, author names, journals, keywords and available citation counts. Check how many records lack each field. Two authors can share a name.
+4. Download the CSV or the standalone HTML report before leaving or refreshing. **Browser analysis keeps your records in memory and sends no reference data to a server.** The HTML report includes the source filenames, so check them before sharing.
+
+To keep a project, open **Import references** on a [writable self-hosted instance](deploy.md#quick-start). Choose **Save as project** at preview before excluding records. This sends all valid parsed records to your configured API for deduplication and storage in a new project. The original files stay on your device. Record the original database names, search dates and queries separately because importing cannot reconstruct that history.
 
 ## Features
 

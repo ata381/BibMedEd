@@ -28,6 +28,7 @@ from bibmeded.services.sample_project import SAMPLE_PROJECT_KEY
 
 EXPECTED_BLOCKED_ROUTES = {
     ("POST", "/api/projects"),
+    ("POST", "/api/projects/import"),
     ("POST", "/api/projects/sample"),
     ("PATCH", "/api/projects/{project_id}"),
     ("DELETE", "/api/projects/{project_id}"),

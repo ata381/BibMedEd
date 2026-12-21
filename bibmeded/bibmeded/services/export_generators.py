@@ -25,6 +25,7 @@ from bibmeded.services.screening import BULK_EXCLUDE_PHASE, BULK_EXCLUDE_SOURCE,
 
 _PHASE_LABELS = {
     "search": "SEARCH STRATEGY",
+    "import": "REFERENCE IMPORT",
     "fetch": "DATA COLLECTION",
     "dedup": "DEDUPLICATION",
     "enrichment": "ENRICHMENT",
@@ -136,10 +137,28 @@ def _ris_safe(value: str) -> str:
     return _LINE_BREAKS.sub(" ", value).strip()
 
 
+_RIS_TO_BIBTEX = {"JOUR": "article", "BOOK": "book", "CHAP": "incollection", "CPAPER": "inproceedings",
+                  "CONF": "proceedings", "RPRT": "techreport", "GEN": "misc"}
+_BIBTEX_TO_RIS = {v: k for k, v in _RIS_TO_BIBTEX.items()}
+
+
+def _export_types(pub: Publication) -> tuple[str, str]:
+    kind = pub.publication_type or ""
+    if pub.source_database == "ris":
+        ris = kind.upper() if re.fullmatch(r"[a-zA-Z0-9]{2,8}", kind) else "GEN"
+        return ris, _RIS_TO_BIBTEX.get(ris, "misc")
+    if pub.source_database == "bibtex":
+        bib = kind.lower() if re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", kind) else "misc"
+        if bib in ("preamble", "string", "comment"):
+            bib = "misc"
+        return _BIBTEX_TO_RIS.get(bib, "GEN"), bib
+    return "JOUR", "article"
+
+
 def generate_ris(pubs: list[Publication]) -> str:
     lines: list[str] = []
     for pub in pubs:
-        lines.append("TY  - JOUR")
+        lines.append(f"TY  - {_export_types(pub)[0]}")
         lines.append(f"TI  - {_ris_safe(pub.title)}")
         for author in pub.authors:
             lines.append(f"AU  - {_ris_safe(author.name)}")
@@ -150,6 +169,10 @@ def generate_ris(pubs: list[Publication]) -> str:
         if pub.doi:
             lines.append(f"DO  - {_ris_safe(pub.doi)}")
         lines.append(f"AN  - {pub.source_id or pub.pmid or ''}")
+        if pub.source_database in ("ris", "bibtex") and pub.pmid:
+            lines.append(f"UR  - https://pubmed.ncbi.nlm.nih.gov/{_ris_safe(pub.pmid)}/")
+        if pub.source_database in ("ris", "bibtex") and pub.citation_count is not None:
+            lines.append(f"N1  - Times cited: {pub.citation_count}")
         if pub.abstract:
             lines.append(f"AB  - {_ris_safe(pub.abstract)}")
         for kw in pub.keywords:
@@ -450,7 +473,7 @@ def _generate_cite_key(pub: Publication, seen_keys: set[str]) -> str:
 
 
 def generate_bibtex(pubs: list[Publication]) -> str:
-    """Generate BibTeX (@article) records for a list of publications."""
+    """Generate BibTeX records, retaining the entry type for file imports."""
     seen_keys: set[str] = set()
     entries: list[str] = []
     for pub in pubs:
@@ -475,10 +498,16 @@ def generate_bibtex(pubs: list[Publication]) -> str:
         if pub.abstract:
             fields.append(f"  abstract = {{{_bibtex_safe(pub.abstract)}}}")
 
+        if pub.source_database in ("ris", "bibtex"):
+            if pub.citation_count is not None:
+                fields.append(f"  citations = {{{pub.citation_count}}}")
+            if pub.keywords:
+                fields.append("  keywords = {" + "; ".join(_bibtex_safe(k.term) for k in pub.keywords) + "}")
+        entry_type = _export_types(pub)[1]
         if fields:
-            entries.append(f"@article{{{cite_key},\n" + ",\n".join(fields) + "\n}")
+            entries.append(f"@{entry_type}{{{cite_key},\n" + ",\n".join(fields) + "\n}")
         else:
-            entries.append(f"@article{{{cite_key}\n}}")
+            entries.append(f"@{entry_type}{{{cite_key}\n}}")
 
     if not entries:
         return ""
@@ -791,6 +820,8 @@ def generate_methodology(
     exclusion_summary: ExclusionSummary | None = None,
     decision_log: ScreeningDecisionLog | None = None,
     author_productivity: dict | None = None,
+    *,
+    included_count: int | None = None,
 ) -> str:
     lines = [
         f'METHODOLOGY LOG — Project: "{project_name}"',
@@ -818,7 +849,11 @@ def generate_methodology(
             current_phase = phase_header
             lines.append(current_phase)
         lines.append(f"  Step {step.step_order}: {step.action}")
-        if step.phase == "search":
+        if step.phase == "import":
+            lines.append(f"    Imported at: {step.parameters['imported_at']}")
+            lines.append(f"    Parsed references: {step.records_out}")
+            lines.append("    Original database, search query, search date and limits: not recorded")
+        elif step.phase == "search":
             query_str = step.parameters.get("query", "")
             if query_str:
                 lines.append(f"    Query: {query_str}")
@@ -908,7 +943,9 @@ def generate_methodology(
     terminal_step_by_query: dict[int, MethodologyStep] = {}
     for step in pipeline_steps:
         terminal_step_by_query[step.query_id] = step
-    studies_included = sum(step.records_out for step in terminal_step_by_query.values())
+    studies_included = included_count if included_count is not None else sum(
+        step.records_out for step in terminal_step_by_query.values()
+    )
 
     lines.append("FINAL DATASET")
     lines.append(f"  Studies included: {studies_included}")
@@ -971,7 +1008,8 @@ def generate_bundle(
         zf.writestr(f"{slug}-{stamp}.json", generate_json(project_name, pubs))
         zf.writestr(
             f"{slug}-methodology-{stamp}.txt",
-            generate_methodology(project_name, steps, exclusion_summary, decision_log, author_productivity),
+            generate_methodology(project_name, steps, exclusion_summary, decision_log, author_productivity,
+                                 included_count=included_count if pubs or exclusion_summary else None),
         )
         zf.writestr(f"{slug}-prisma-{stamp}.svg", prisma_svg or generate_prisma_svg(
             project_name, steps, exclusion_summary, included_count=included_count,

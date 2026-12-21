@@ -63,3 +63,47 @@ test("the Pages sample runs without a backend and downloads the reporting files"
   }
   expect(unexpectedRequests).toEqual([]);
 });
+
+test("the Pages import analyzes and downloads local references without a backend", async ({ page, baseURL }) => {
+  if (!baseURL) throw new Error("Set PLAYWRIGHT_BASE_URL to the static demo URL.");
+  const origin = new URL(baseURL).origin;
+  const unexpected: string[] = [];
+  const filename = "privateLibrary418.ris";
+  const title = "ClinicalEducation637";
+  const author = "Researcher925";
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    const payload = [url.href, JSON.stringify(request.headers()), request.postData()].join("\n");
+    if (url.origin !== origin || request.method() !== "GET" || url.pathname.includes("/api/") ||
+        [filename, title, author].some((value) => payload.includes(value))) {
+      unexpected.push(`${request.method()} ${url.href}`);
+    }
+  });
+
+  await page.goto("import/");
+  const [picker] = await Promise.all([
+    page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "Choose files" }).click(),
+  ]);
+  await picker.setFiles({
+    name: filename,
+    mimeType: "application/x-research-info-systems",
+    buffer: Buffer.from(`TY  - JOUR\nTI  - ${title}\nAU  - ${author}\nPY  - 2024\nER  -\n`),
+  });
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Save as project/i })).toHaveCount(0);
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await expect(page.getByRole("heading", { name: "Reference analysis" })).toBeVisible();
+
+  for (const [label, expectedText] of [["Download CSV", title], ["Download HTML report", filename]]) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: label }).click(),
+    ]);
+    expect(download.url()).toMatch(/^blob:/);
+    const content = await readFile(await download.path(), "utf8");
+    expect(content).toContain(expectedText);
+    expect(content).toContain(author);
+  }
+  expect(unexpected).toEqual([]);
+});

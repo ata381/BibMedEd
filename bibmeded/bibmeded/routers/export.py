@@ -191,24 +191,18 @@ class FlowSummary(BaseModel):
     capped: bool
 
 
+def _included_count(project: SearchProject, db: Session) -> int | None:
+    # Fall back to the methodology trace only when there are no publication rows.
+    total, included = db.query(
+        func.count(Publication.id), func.count().filter(Publication.excluded.is_(False)),
+    ).filter(Publication.query_id.in_([q.id for q in project.queries])).one()
+    return included if total else None
+
+
 def _project_flow(project_id: int, db: Session) -> tuple[SearchProject, PrismaCounts]:
     project, steps = _get_project_and_steps(project_id, db)
     exclusion_summary = _get_exclusion_summary(project_id, db)
-    # Override the methodology-log "included" only when there's a real corpus to count;
-    # if Publication rows haven't been ingested but methodology steps exist, fall back
-    # to the log so the rendered SVG matches the methodology trace.
-    query_ids = [q.id for q in project.queries]
-    total_pubs = (
-        db.query(Publication).filter(Publication.query_id.in_(query_ids)).count()
-        if query_ids else 0
-    )
-    included_count: int | None = None
-    if total_pubs > 0:
-        included_count = (
-            db.query(Publication)
-            .filter(Publication.query_id.in_(query_ids), Publication.excluded == False)
-            .count()
-        )
+    included_count = _included_count(project, db)
     return project, project_prisma_counts(steps, exclusion_summary, included_count, project.queries)
 
 
@@ -241,6 +235,7 @@ def export_methodology(project_id: int, db: Session = Depends(get_db)):
     project, steps = _get_project_and_steps(project_id, db)
     exclusion_summary = _get_exclusion_summary(project_id, db)
     fingerprint = corpus_fingerprint(db, project_id)
+    included = _included_count(project, db)
     author_productivity = analyze_author_productivity(db, project_id)
     if fingerprint != corpus_fingerprint(db, project_id):
         raise HTTPException(status_code=409, detail="Corpus changed during export. Please retry.")
@@ -248,7 +243,8 @@ def export_methodology(project_id: int, db: Session = Depends(get_db)):
     decision_log = _get_decision_log(project, db, with_publications=False)
     filename = f"{slugify(project.name)}-methodology-{date.today().isoformat()}.txt"
     return StreamingResponse(
-        iter([generate_methodology(project.name, steps, exclusion_summary, decision_log, author_productivity)]),
+        iter([generate_methodology(project.name, steps, exclusion_summary, decision_log, author_productivity,
+                                   included_count=included)]),
         media_type="text/plain",
         headers=_attachment(filename),
     )

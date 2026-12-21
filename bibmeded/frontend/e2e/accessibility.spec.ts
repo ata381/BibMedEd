@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installMockApi } from "./mock-api";
 
 const routes = [
+  { path: "/import", heading: "Import references", title: /Import references/ },
   { path: "/", heading: "Reproducible bibliometrics for medical education", title: /Bibliometric Analysis for Medical Education/ },
   { path: "/projects/new", heading: "New project", title: /New project/ },
   { path: "/projects/1/search", heading: "Search strategy", title: /Search strategy/ },

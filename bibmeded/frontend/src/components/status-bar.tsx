@@ -1,3 +1,6 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui";
 import { isPagesDemo } from "@/lib/api";
 import { ANALYSIS_MODULES, DATA_SOURCES, DOCS_URL, REPO_URL } from "@/lib/sources";
@@ -6,6 +9,7 @@ const LINK_CLASSES =
   "inline-flex items-center min-h-6 px-1 underline-offset-4 hover:underline hover:text-on-surface focus-visible:outline-2 focus-visible:outline-[color:var(--color-focus-ring)] focus-visible:outline-offset-2 rounded-[var(--radius-xs)]";
 
 export function StatusBar() {
+  const importing = usePathname().replace(/\/$/, "") === "/import";
   return (
     <footer
       aria-label="Application status"
@@ -13,11 +17,11 @@ export function StatusBar() {
     >
       <span className="inline-flex items-center gap-1.5">
         <Icon name="shield" size={13} />
-        {isPagesDemo ? "Sample workspace" : "Local workspace"}
+        {importing ? "Browser workspace" : isPagesDemo ? "Sample workspace" : "Local workspace"}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Icon name="layers" size={13} />
-        {DATA_SOURCES.length} sources · {ANALYSIS_MODULES.length} analyses
+        {importing ? "RIS · BibTeX" : `${DATA_SOURCES.length} sources · ${ANALYSIS_MODULES.length} analyses`}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />

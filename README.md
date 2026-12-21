@@ -34,7 +34,9 @@
 
 > **BibMedEd helps health professions education researchers document how they searched, screened, and analyzed the literature.** It keeps a methods log and exports a PRISMA flow diagram, a BIBLIO checklist, and a PRISMA-S search appendix for manuscript preparation.
 >
-> **[Try a sample review](https://ata381.github.io/BibMedEd/sample-review/)** and download the reporting files without installing anything.
+> **[Analyze your files](https://ata381.github.io/BibMedEd/demo/import/)** in your browser. Open RIS or BibTeX files, review duplicates and download a CSV or an offline HTML report. No account, installation or upload required. [See the import guide](https://ata381.github.io/BibMedEd/#import-references).
+>
+> **[Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/)** to explore a complete example and download its reporting files. [Follow the walkthrough](https://ata381.github.io/BibMedEd/sample-review/).
 
 <p align="center">
   <a href="https://ata381.github.io/BibMedEd/#user-interface-tour">
@@ -82,6 +84,8 @@
 ```
 
 ## Quick Start
+
+For live database searches, saved projects and team screening, run BibMedEd locally.
 
 ```bash
 git clone https://github.com/ata381/BibMedEd

@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui";
 import { QUICK_START_URL, useReadOnly } from "@/lib/read-only";
 
 export function ReadOnlyBanner() {
   const readOnly = useReadOnly();
+  const path = usePathname().replace(/\/$/, "");
+  if (path === "/import") return null;
   return (
     <div role="status" aria-live="polite">
       {readOnly === true && (
@@ -13,6 +17,7 @@ export function ReadOnlyBanner() {
           <span>
             <span className="font-semibold">Read-only demo</span> — install locally to run your own searches.
           </span>
+          {path && <Link className="font-semibold text-primary underline underline-offset-4" href="/import">Analyze your own files</Link>}
           <a
             href={QUICK_START_URL}
             target="_blank"

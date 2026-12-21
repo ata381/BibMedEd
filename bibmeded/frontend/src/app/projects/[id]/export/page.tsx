@@ -20,7 +20,7 @@ const FORMAT_DETAILS: Record<DataFormat, { title: string; subtitle: string; icon
     title: "CSV — spreadsheet",
     subtitle: "Excel · Google Sheets · pandas · R",
     icon: "table",
-    bullets: ["Complete metadata (PMID, DOI, authors, journal, year)", "Citation counts and keyword annotations", "Opens directly in Excel or Google Sheets"],
+    bullets: ["Available metadata (PMID, DOI, authors, journal, year)", "Citation counts and keyword annotations", "Opens directly in Excel or Google Sheets"],
     url: exportApi.csvUrl,
   },
   ris: {
@@ -74,7 +74,7 @@ const REPORTING_FILES = [
     guideline: "prisma-s",
     title: "PRISMA-S search appendix",
     label: "Download PRISMA-S",
-    description: "Review the recorded search queries, sources, dates, limits, and deduplication before adding the details your study needs.",
+    description: "Review the recorded sources and deduplication. For imported references, add the original database names, search strategies, dates and limits from your own records.",
   },
 ] as const;
 
@@ -134,7 +134,7 @@ export default function ExportManager() {
       <PageHeader
         eyebrow={`Step 4 · Export · Project #${projectId}`}
         title="Export your dataset"
-        lede="Reference-manager files, spreadsheet exports, and the PRISMA-ready methodology log — everything a reproducible submission needs."
+        lede="Download your references, screening decisions and reporting files. Check the methodology log against your study records before submission."
       >
         <Tabs items={TABS} value={activeTab} onChange={handleTabChange} ariaLabel="Export categories" />
       </PageHeader>
@@ -264,7 +264,7 @@ export default function ExportManager() {
             <CardHeader
               eyebrow="Supplementary file 1"
               title="Methodology log"
-              subtitle="A complete record of every pipeline step — citable as supplementary material in your paper's Methods section."
+              subtitle="This log covers work done in BibMedEd. For file imports, document how you found and selected the references before importing them."
               action={
                 <Button leadingIcon="download" onClick={() => openDownload(exportApi.methodologyUrl(projectId))}>
                   Download .txt
@@ -293,7 +293,7 @@ export default function ExportManager() {
               <EmptyState
                 icon="searchOff"
                 title="No methodology data yet"
-                description="Run a search from the Search tab — once records are fetched, every pipeline step is recorded here."
+                description="The log appears here once a search or file import has been recorded."
               />
             )}
           </Card>
