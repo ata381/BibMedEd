@@ -74,7 +74,8 @@ test("the Pages import analyzes and downloads local references without a backend
   page.on("request", (request) => {
     const url = new URL(request.url());
     const payload = [url.href, JSON.stringify(request.headers()), request.postData()].join("\n");
-    if (url.origin !== origin || request.method() !== "GET" || url.pathname.includes("/api/") ||
+    // Next probes visible same-origin navigation links with HEAD on desktop.
+    if (url.origin !== origin || !["GET", "HEAD"].includes(request.method()) || url.pathname.includes("/api/") ||
         [filename, title, author].some((value) => payload.includes(value))) {
       unexpected.push(`${request.method()} ${url.href}`);
     }
@@ -85,6 +86,7 @@ test("the Pages import analyzes and downloads local references without a backend
     page.waitForEvent("filechooser"),
     page.getByRole("button", { name: "Choose files" }).click(),
   ]);
+  await page.context().setOffline(true);
   await picker.setFiles({
     name: filename,
     mimeType: "application/x-research-info-systems",

@@ -1,6 +1,7 @@
 import logging
 from datetime import date
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -95,7 +96,13 @@ def _get_decision_log(project: SearchProject, db: Session, *, with_publications:
 
 
 def _attachment(filename: str) -> dict[str, str]:
-    return {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if filename.isascii():
+        return {"Content-Disposition": f'attachment; filename="{filename}"'}
+    # Starlette encodes headers as Latin-1. RFC 6266 allows a UTF-8 name
+    # alongside an ASCII fallback for clients that ignore filename*.
+    fallback = filename.encode("ascii", "ignore").decode("ascii").lstrip("-")
+    disposition = f'attachment; filename="bibmeded-{fallback}"; filename*=UTF-8\'\'{quote(filename, safe="")}'
+    return {"Content-Disposition": disposition}
 
 
 def _biblio_for_project(project: SearchProject, steps: list[MethodologyStep],

@@ -154,8 +154,11 @@ def generate_biblio(
     if any((step.parameters or {}).get("synthetic") for step in searches):
         lines.extend(["This project includes a synthetic demonstration search.", ""])
     if any(s.phase == "import" for s in steps):
-        lines.extend(["Imported references lack the original database, search strategy, date and limits. "
-                      "Supply those details from your search records.", ""])
+        lines.append(
+            "Imported references lack the original database, search strategy, date and limits. "
+            "Supply those details from your search records."
+        )
+        lines.append("")
     lines += ["| No. | Checklist item (summary) | Project evidence | Reported on page / section |",
               "| --- | --- | --- | --- |"]
     for number, item in enumerate(BIBLIO_ITEMS, 1):

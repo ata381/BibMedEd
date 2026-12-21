@@ -187,9 +187,9 @@ def analyze_citations(db: Session, project_id: int) -> dict:
                 "pmid": p.pmid or "",
                 "title": p.title,
                 "year": p.year,
-                "citation_count": p.citation_count or 0,
+                "citation_count": p.citation_count,
             }
-            for p in pubs
+            for p in pubs if p.citation_count is not None
         ],
         key=lambda x: x["citation_count"],
         reverse=True,

@@ -1,4 +1,5 @@
 from io import BytesIO
+from urllib.parse import unquote
 from zipfile import ZipFile
 
 import pytest
@@ -20,6 +21,20 @@ def _create(client, records):
     assert response.status_code == 201, response.text
     assert response.json()["name"] == "Clinical training"
     return f"/api/projects/{response.json()['id']}"
+
+
+def test_unicode_import_name_downloads_with_utf8_filename(client):
+    project = client.post(URL, json={"name": "Eğitim 护理", "records": [PAPER]})
+    assert project.status_code == 201
+    response = client.get(f"/api/projects/{project.json()['id']}/export/bundle")
+    assert response.status_code == 200
+    header = response.headers["content-disposition"]
+    assert header.isascii()
+    fallback, encoded = header.split("; filename*=UTF-8''")
+    assert fallback.startswith('attachment; filename="') and fallback.endswith('.zip"')
+    assert unquote(encoded).startswith("eğitim-护理-bundle-")
+    with ZipFile(BytesIO(response.content)) as bundle:
+        assert any(name.startswith("eğitim-护理-methodology-") for name in bundle.namelist())
 
 
 def test_import_mixed_collection_and_report_provenance(client):
@@ -64,6 +79,7 @@ def test_import_mixed_collection_and_report_provenance(client):
     analyses = {kind: client.post(f"{path}/analysis/{kind}").json()["results"] for kind in ANALYSIS_FUNCTIONS}
     assert analyses["authors"]["total_authors"] == 2
     assert analyses["citations"]["total_citations"] == 8
+    assert [row["citation_count"] for row in analyses["citations"]["most_cited"]] == [8, 0]
     assert analyses["publications"]["total"] == 3
     assert analyses["journals"]["total_journals"] == 1
     assert len(analyses["keywords"]["top_keywords"]) == 2

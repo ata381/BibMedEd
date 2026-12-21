@@ -103,6 +103,17 @@ test("malformed references do not swallow later records or leak data in warnings
   }
 });
 
+test("recovery keeps indented BibTeX entries and ordinary @ text on a new line", () => {
+  const parsed = parseReferences([
+    "@article{bad,title={Unclosed",
+    "  @article{b,title={Real study},year={2025}}",
+    "\t@article(c,title={Other},abstract={Contact\n@research for details})",
+  ].join("\n"), "bibtex");
+  expect(parsed.skipped).toBe(1);
+  expect(parsed.records.map((r) => r.title)).toEqual(["Real study", "Other"]);
+  expect(parsed.records[1].abstract).toBe("Contact @research for details");
+});
+
 test("deep nesting is iterative, macros are never expanded and field limits are enforced", () => {
   const input = "@string{repeat=repeat # repeat}\n" +
     "@article{a,title=" + "{".repeat(20000) + "OK" + "}".repeat(20000) + ",journal=repeat}\n" +

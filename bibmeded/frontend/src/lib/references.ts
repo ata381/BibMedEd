@@ -90,6 +90,7 @@ function splitAuthors(value: string) {
 // Keep a single forward cursor, even when recovering after an unterminated entry.
 function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
   const header = /@([a-z][\w-]*)\s*([({])|%[^\n]*/gi;
+  const nextEntry = /[ \t]*@[a-z][\w-]*\s*[({]/iy;
   const key = /([\w:-]+)\s*=\s*/y;
   const token = /[\w:.-]+/y;
   let pos = 0;
@@ -123,7 +124,11 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
       else if (char === "}") {
         if (!depth) return null;
         depth--;
-      } else if (!comment && char === "@" && text[pos - 1] === "\n") return null;
+      } else if (!comment && char === "\n") {
+        // A missing closing brace must not consume the next indented entry.
+        nextEntry.lastIndex = pos + 1;
+        if (nextEntry.test(text)) return null;
+      }
       pos++;
     }
     return null;
