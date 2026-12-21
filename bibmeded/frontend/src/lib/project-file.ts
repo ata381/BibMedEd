@@ -28,7 +28,7 @@ function text(value: string, limit: number) {
 }
 
 function validateRecord(row: ReferenceRecord) {
-  shape(row, ["format", "title", "authors", "keywords", "year", "citations", "journal", "abstract", "type", "doi", "pmid"]);
+  shape(row, ["format", "title", "authors", "literalAuthors", "keywords", "year", "citations", "journal", "abstract", "type", "doi", "pmid"]);
   check(text(row.title, 10000));
   check(row.year === null || integer(row.year, 9999, 1000));
   check(row.citations === null || integer(row.citations, 2147483647));
@@ -39,6 +39,11 @@ function validateRecord(row: ReferenceRecord) {
   check(row.pmid === null || (text(row.pmid, 10) && normalizePmid(row.pmid) === row.pmid));
   for (const labels of [row.authors, row.keywords]) {
     check(Array.isArray(labels) && labels.length <= 500 && labels.every(label => text(label, 255)));
+  }
+  if (row.literalAuthors !== undefined) {
+    const literals = row.literalAuthors;
+    check(row.format === "bibtex" && Array.isArray(literals) && literals.length <= row.authors.length);
+    check(literals.every((n, i) => integer(n, row.authors.length - 1) && (i === 0 || n > literals[i - 1])));
   }
   const fields = [row.title, row.journal, row.abstract, row.type, row.doi, row.pmid, ...row.authors, ...row.keywords];
   return fields.reduce((length, value) => length + (value?.length ?? 0), 0);

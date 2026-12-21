@@ -42,7 +42,7 @@ test("BibTeX preserves nested names, quoted commas, accents and adjacent entries
   expect(result.records).toHaveLength(2);
   expect(result.records[0]).toEqual({
     format: "bibtex", type: "article", title: "A study, in AI", journal: "A & B",
-    authors: ["García, Ana", "Research and Education Group", "Zoë Doe"], year: 2022,
+    authors: ["García, Ana", "Research and Education Group", "Zoë Doe"], literalAuthors: [1], year: 2022,
     abstract: "First {sample}, second part.", doi: "10.1234/aa_b", pmid: "123",
     keywords: ["one", "two", "three"], citations: 20,
   });
@@ -65,7 +65,7 @@ test("BibMedEd RIS and BibTeX export conventions round-trip shared fields", () =
   ].join("\n");
   const record = parseReferences(ris, "ris").records[0];
   expect(record.pmid).toBe("42");
-  expect(parseReferences(bib, "bibtex").records).toEqual([{ ...record, format: "bibtex", type: "article" }]);
+  expect(parseReferences(bib, "bibtex").records).toEqual([{ ...record, format: "bibtex", type: "article", literalAuthors: [0, 1] }]);
 });
 
 test("deduplication registers secondary identifiers without changing input or matching titles", () => {

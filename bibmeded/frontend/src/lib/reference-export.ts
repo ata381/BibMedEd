@@ -80,11 +80,12 @@ export function referencesBibtex(records: ReferenceRecord[]): string {
     const fields: string[] = [];
     const add = (name: string, value: string | number) => fields.push(`${name} = {${value}}`);
     add("title", latex(r.title));
+    const literals = new Set(r.literalAuthors);
     if (r.authors.length) add("author", r.authors.map((name, i) => {
       const clean = singleLine(name);
-      if (clean === "others" && i === r.authors.length - 1) return clean;
-      const personal = /^[^,]+,\s*[^,]+$/.test(clean) && !/\band\b/i.test(clean);
-      return personal ? latex(clean) : `{${latex(clean)}}`;
+      // Only a literal name or an embedded author separator needs outer braces.
+      const literal = literals.has(i) || /(?:^| )and(?: |$)/i.test(clean);
+      return literal ? `{${latex(clean)}}` : latex(clean);
     }).join(" and "));
     if (r.journal) {
       const venue = ["inproceedings", "conference", "incollection"].includes(bib) ? "booktitle" : "journal";

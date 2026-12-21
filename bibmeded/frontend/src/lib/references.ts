@@ -2,6 +2,7 @@ export type ReferenceRecord = {
   format: "ris" | "bibtex";
   title: string;
   authors: string[];
+  literalAuthors?: number[];
   year: number | null;
   journal: string | null;
   doi: string | null;
@@ -69,22 +70,30 @@ function latex(value: string) {
     .normalize("NFC").trim();
 }
 
-function splitAuthors(value: string) {
-  const authors: string[] = [];
+function appendAuthors(value: string, authors: string[], literals: number[]) {
   let depth = 0;
   let start = 0;
+  let outerEnd = -1;
+  function finish(end: number) {
+    const name = latex(value.slice(start, end));
+    if (!name) return;
+    if (value[start] === "{" && outerEnd === end) literals.push(authors.length);
+    authors.push(name);
+  }
   for (let i = 0; i < value.length; i++) {
     if (value[i] === "\\") i++;
     else if (value[i] === "{") depth++;
-    else if (value[i] === "}") depth--;
-    else if (!depth && value[i] === " " && value.slice(i, i + 5).toLowerCase() === " and ") {
-      authors.push(latex(value.slice(start, i)));
+    else if (value[i] === "}") {
+      depth--;
+      if (!depth && outerEnd < 0) outerEnd = i + 1;
+    } else if (!depth && value[i] === " " && value.slice(i, i + 5).toLowerCase() === " and ") {
+      finish(i);
       start = i + 5;
+      outerEnd = -1;
       i += 4;
     }
   }
-  authors.push(latex(value.slice(start)));
-  return authors.filter(Boolean);
+  finish(value.length);
 }
 
 // Keep a single forward cursor, even when recovering after an unterminated entry.
@@ -200,7 +209,9 @@ function toRecord(fields: Fields, format: ReferenceRecord["format"], warn: Warn)
   const first = (...keys: string[]) => decode(items(...keys)[0] ?? "");
   const title = first("title", "TI", "T1", "CT");
   if (!title) return null;
-  const authors = bib ? items("author").flatMap(splitAuthors) : (fields.get("AU") ?? items("A1", "FAU"));
+  const authors: string[] = bib ? [] : (fields.get("AU") ?? items("A1", "FAU"));
+  const literalAuthors: number[] = [];
+  if (bib) for (const value of items("author")) appendAuthors(value, authors, literalAuthors);
   const keywords = items("keywords", "keyword", "KW").flatMap((s) => s.split(bib ? /[,;]/ : /;/))
     .map((s) => decode(s.trim())).filter(Boolean);
   const type = first("type", "TY") || null;
@@ -229,7 +240,9 @@ function toRecord(fields: Fields, format: ReferenceRecord["format"], warn: Warn)
   if ((yearText && !year) || (doiText && !doi) || (pmidText && !pmid) || (count && citations === null)) {
     warn("Invalid years, identifiers or citation counts were left blank.");
   }
-  return { format, title, authors, year, journal, doi, pmid, abstract, keywords, type, citations };
+  const record: ReferenceRecord = { format, title, authors, year, journal, doi, pmid, abstract, keywords, type, citations };
+  if (literalAuthors.length) record.literalAuthors = literalAuthors;
+  return record;
 }
 
 export function parseReferences(text: string, format: ReferenceRecord["format"]) {

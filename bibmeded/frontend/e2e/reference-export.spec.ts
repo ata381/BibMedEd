@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { referencesBibtex, referencesRis } from "../src/lib/reference-export";
 import { parseReferences, type ReferenceRecord } from "../src/lib/references";
+import { emptyProject } from "../src/lib/project-types";
+import { projectBlob, readProject } from "../src/lib/project-file";
+import { readFiles } from "../src/app/import/files";
 
 const paper: ReferenceRecord = {
   format: "ris", type: "JOUR", title: "The impact of {AI} & feedback", year: 2025,
@@ -33,7 +36,7 @@ test("cleaned BibTeX protects author boundaries and escapes text exactly once", 
   expect(bib).toBe([
     "@article{ozturk2025impact,",
     "  title = {The impact of \\textbraceleft{}AI\\textbraceright{} \\& feedback},",
-    "  author = {Öztürk, İpek and {Research and Education Group} and {王小明}},",
+    "  author = {Öztürk, İpek and {Research and Education Group} and 王小明},",
     "  journal = {Education},",
     "  year = {2025},",
     "  doi = {10.1234/abc_def},",
@@ -47,8 +50,20 @@ test("cleaned BibTeX protects author boundaries and escapes text exactly once", 
     "}", "",
   ].join("\n"));
   expect(parseReferences(bib, "bibtex")).toEqual({
-    records: [{ ...paper, format: "bibtex", type: "article" }, book], skipped: 0, warnings: [],
+    records: [{ ...paper, format: "bibtex", type: "article", literalAuthors: [1] }, book], skipped: 0, warnings: [],
   });
+});
+
+test("reopening preserves first-last names, suffixes and explicit organization names", async () => {
+  const authors = "Jane Doe and Smith, Jr., John and {Veritas Health Innovation} and {Research and Education Group} and others";
+  const sources = await readFiles([], [new File(["@book{k,title={Names},author={" + authors + "}}"], "names.bib")]);
+  const saved = projectBlob({ ...emptyProject(), sources });
+  const project = await readProject(new File([saved], "names.bibmeded"));
+  const [record] = project.sources[0].records;
+  expect(record.literalAuthors).toEqual([2, 3]);
+  expect(referencesBibtex([record])).toContain("author = {" + authors + "}");
+  record.literalAuthors = [5];
+  expect(() => projectBlob(project)).toThrow(/Invalid project/);
 });
 
 test("exports map proceedings, preserve keyword punctuation and handle empty collections", () => {

@@ -8,7 +8,7 @@ function file(name: string, text: string) {
 }
 const library = [
   file("results.RIS", "TY  - JOUR\nTI  - Rural placements\nAU  - Adair, Kim\nDO  - 10.1000/demo\nPY  - 2021\nER  -\nTY  - JOUR\nPY  - 2020\nER  -"),
-  file("library.bibtex", "@article{a,title={Duplicate title},doi={10.1000/DEMO}}\n@article{b,title={Feedback},author={Lee, Jan},year={2025},citations={4}}"),
+  file("library.bibtex", "@article{a,title={Duplicate title},doi={10.1000/DEMO},author={{Study Group}}}\n@article{b,title={Feedback},author={Lee, Jan},year={2025},citations={4}}"),
 ];
 
 async function checkLayout(page: Page) {
@@ -75,7 +75,7 @@ test("project creation needs explicit consent and sends parsed records without f
   await page.getByRole("button", { name: "Send and save" }).click();
   await expect(page).toHaveURL(/projects\/1\/results/);
   expect(posts).toHaveLength(1);
-  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex/);
+  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex|literalAuthors/);
   expect(JSON.parse(posts[0])).toMatchObject({
     name: "My review", records: [{ format: "ris" }, { format: "bibtex" }, { format: "bibtex" }],
   });
