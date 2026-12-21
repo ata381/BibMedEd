@@ -5,30 +5,48 @@ import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, Icon, PageHeader, Stat, StatRow } from "@/components/ui";
 import { isPagesDemo, projectsApi } from "@/lib/api";
 import { useReadOnly } from "@/lib/read-only";
-import { deduplicateReferences, type ReferenceRecord } from "@/lib/references";
-import { exampleFiles, readFiles, type Source } from "./files";
+import type { ReferenceRecord } from "@/lib/references";
+import { emptyProject, type ReviewProject } from "@/lib/project-types";
+import { projectBlob, readProject } from "@/lib/project-file";
+import { resolveProject } from "@/lib/review-project";
+import { exampleFiles, readFiles } from "./files";
+import { downloadBlob } from "./download";
 import { ReferenceList } from "./reference-list";
 import { BrowserAnalysis } from "./browser-analysis";
+import { DuplicateReview } from "./duplicate-review";
+import { ReferenceDownloads } from "./reference-downloads";
 
 export function ImportWorkspace() {
-  const [files, setFiles] = useState<Source[]>([]);
-  const [example, setExample] = useState(false);
-  const [excluded, setExcluded] = useState(new Set<number>());
+  const [project, setProject] = useState(emptyProject);
+  const [opened, setOpened] = useState(false);
+  const [replacement, setReplacement] = useState<ReviewProject | null>(null);
+  const [revision, setRevision] = useState(0);
+  const [status, setStatus] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const readOnly = useReadOnly();
-  const raw = useMemo(() => files.flatMap((file) => file.records), [files]);
-  const records = useMemo(() => deduplicateReferences(raw), [raw]);
-  const included = useMemo(() => records.filter((_, i) => !excluded.has(i)), [records, excluded]);
-  const skipped = files.reduce((total, file) => total + file.skipped, 0);
-  const duplicates = raw.length - records.length;
-  const hasData = records.length > 0;
-  const canSave = !example && !isPagesDemo && readOnly === false;
+  const { sources, example } = project;
+  const raw = useMemo(() => sources.flatMap(file => file.records), [sources]);
+  const { choices, assignments } = project;
+  const view = useMemo(() => resolveProject({
+    ...emptyProject(), sources, choices, assignments,
+  }), [sources, choices, assignments]);
+  const { groups } = view;
+  const excluded = new Map(project.exclusions.map(({ groupId, reason }) => [groupId, reason ?? ""]));
+  const included = groups.filter(group => !excluded.has(group.id)).map(group => group.record);
+  const skipped = sources.reduce((n, file) => n + file.skipped, 0);
+  const duplicates = raw.length - groups.length;
+  const latestBatch = sources.at(-1)?.batchId ?? 0;
+  const hasData = !!sources.length;
+  const writable = !example && !isPagesDemo && readOnly === false;
+  const blocked = view.conflicts.length > 0;
+  const canSend = !blocked && !opened && !excluded.size && !choices.length && !assignments.length;
 
   function returnToTop() {
     requestAnimationFrame(() => {
@@ -37,18 +55,46 @@ export function ImportWorkspace() {
     });
   }
 
-  async function addFiles(selection: File[], synthetic = false) {
-    if (!selection.length || reading) return;
+  function change(next: ReviewProject) {
+    setProject(next);
+    setError("");
+    setStatus("Changes since last download");
+  }
+
+  function replace(next: ReviewProject) {
+    setProject(next);
+    setOpened(!!next.sources.length);
+    setReplacement(null);
+    setClearing(false);
+    setAnalyzing(false);
+    setError("");
+    setStatus(next.sources.length ? "Project reopened" : "");
+    setRevision(n => n + 1);
+    returnToTop();
+  }
+
+  async function load(files: File[], mode: "project" | "references" | "example") {
+    if (!files.length || reading) return;
     setReading(true);
     setError("");
     try {
-      const next = await readFiles(files, selection);
-      if (!next.slice(files.length).some((file) => file.records.length)) {
-        setError(next[files.length].warnings.join(" ") || "No readable references found. Check the file format and titles.");
+      if (mode === "project") {
+        if (files.length !== 1 || !/\.bibmeded$/i.test(files[0].name)) {
+          throw new Error("Open one .bibmeded project at a time, separately from reference files.");
+        }
+        const candidate = await readProject(files[0]);
+        if (hasData) setReplacement(candidate);
+        else replace(candidate);
         return;
       }
-      setFiles(next);
-      setExample(synthetic);
+      if (example || (hasData && mode === "example")) return;
+      const next = await readFiles(sources, files);
+      if (!next.slice(sources.length).some(file => file.records.length)) {
+        throw new Error(next[sources.length].warnings.join(" ") || "No readable references found. Check the file format and titles.");
+      }
+      change({ ...project, sources: next, example: mode === "example" });
+      if (!hasData) setStatus("Project not yet downloaded");
+      setAnalyzing(false);
       returnToTop();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read the selected files.");
@@ -57,103 +103,165 @@ export function ImportWorkspace() {
     }
   }
 
-  function clear() {
-    setClearing(false);
-    setFiles([]);
-    setExample(false);
-    setExcluded(new Set());
-    setError("");
-    setAnalyzing(false);
-    returnToTop();
+  function save() {
+    try {
+      downloadBlob("review.bibmeded", projectBlob(project));
+      setError("");
+      setStatus("Download started · Check your downloads before leaving");
+    } catch {
+      setError("Could not download the project. Your references are still in this tab.");
+    }
   }
 
   return (
-    <div ref={top} tabIndex={-1} className="space-y-6 focus:outline-none">
+    <div ref={top} tabIndex={-1} className="space-y-6 focus:outline-none" aria-busy={reading}
+      onDragOver={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        if (!hasData) setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        setDragging(false);
+        if (reading || event.currentTarget.querySelector("dialog[open]")) return;
+        const files = Array.from(event.dataTransfer.files);
+        void load(files, files.some(file => /\.bibmeded$/i.test(file.name)) ? "project" : "references");
+      }}
+    >
       <PageHeader
+        className="md:max-lg:[&>div]:flex-col md:max-lg:[&>div]:items-start"
         eyebrow="Browser workspace"
         title={analyzing ? "Reference analysis" : hasData ? "Review references" : "Import references"}
-        lede={!hasData ? "Bring your own RIS or BibTeX exports. Check for duplicates, explore publication trends and download a report." : undefined}
-        aside={hasData && <Button variant="outline" size="sm" leadingIcon="refresh" disabled={reading} onClick={() => setClearing(true)}>Start over</Button>}
+        lede={!hasData ? "Bring your own RIS or BibTeX exports, or pick up a review you started earlier." : undefined}
+        aside={hasData && (
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" leadingIcon="download" variant="outline" disabled={reading} onClick={save}>Download project</Button>
+            <Button size="sm" variant="ghost" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>
+            <Button size="sm" variant="ghost" disabled={reading} onClick={() => setClearing(true)}>Start over</Button>
+          </div>
+        )}
       />
-      <p className="flex items-start gap-2 text-sm text-on-surface-muted">
+      <div className="flex items-start gap-2 text-sm text-on-surface-muted">
         <Icon name="shield" size={17} className="mt-0.5 shrink-0 text-primary" />
-        <span>Analysis runs in this tab without uploading your files. Download your work before leaving or reloading.</span>
-      </p>
-      {example && <p className="text-sm text-primary">These three records are synthetic. Choose <strong>Start over</strong> to import your own files.</p>}
-      <input
-        ref={picker} type="file" multiple hidden aria-label="Reference files" accept=".ris,.bib,.bibtex"
-        onChange={(e) => {
-          void addFiles(Array.from(e.target.files ?? []));
-          e.target.value = "";
+        <div>
+          <p>Analysis stays in this tab. Download your project before leaving or reloading.</p>
+          {hasData && <p>The unencrypted .bibmeded file includes filenames, abstracts, all copies and screening decisions.</p>}
+          <p role="status" className="font-semibold text-primary">{reading ? "Reading files…" : status}</p>
+        </div>
+      </div>
+      {example && <p className="text-sm text-primary">These references are synthetic. Choose <strong>Start over</strong> to import your own files.</p>}
+      <input ref={picker} type="file" multiple hidden aria-label="Reference files" accept=".ris,.bib,.bibtex"
+        onChange={event => {
+          void load(Array.from(event.target.files ?? []), "references");
+          event.target.value = "";
+        }}
+      />
+      <input ref={opener} type="file" hidden aria-label="Project file" accept=".bibmeded"
+        onChange={event => {
+          void load(Array.from(event.target.files ?? []), "project");
+          event.target.value = "";
         }}
       />
       {error && <p role="alert" className="rounded-md bg-danger-container p-4 text-on-surface">{error} No new files were added.</p>}
       {!hasData && (
-        <section
-          aria-label="Choose reference files"
+        <section aria-label="Choose reference files"
           className={`rounded-[var(--radius-lg)] border-2 border-dashed py-12 px-4 text-center ${dragging ? "border-primary bg-primary-container" : "border-outline bg-surface-raised"}`}
-          onDragOver={(event) => { event.preventDefault(); setDragging(true); }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            void addFiles(Array.from(event.dataTransfer.files));
-          }}
         >
           <Icon name="fileText" size={36} className="mx-auto mb-4 text-primary" />
           <h2 className="text-2xl">Drop reference files here</h2>
           <p className="mt-2 text-sm text-on-surface-muted">.ris, .bib or .bibtex · UTF-8 · 50 files · 10 MiB and 10,000 entries total</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <Button leadingIcon="folder" loading={reading} onClick={() => picker.current?.click()}>{reading ? "Reading…" : "Choose files"}</Button>
-            <Button variant="ghost" leadingIcon="flask" disabled={reading} onClick={() => void addFiles(exampleFiles(), true)}>Try an example</Button>
+            <Button leadingIcon="folder" disabled={reading} onClick={() => picker.current?.click()}>Choose files</Button>
+            <Button variant="outline" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>
+            <Button variant="ghost" leadingIcon="flask" disabled={reading} onClick={() => void load(exampleFiles(), "example")}>Try an example</Button>
           </div>
+          <p className="mt-4 text-sm text-on-surface-muted">To resume a review, open one .bibmeded file.</p>
+          <details className="mx-auto mt-5 max-w-xl text-sm">
+            <summary className="cursor-pointer font-semibold text-primary">How do I get reference files?</summary>
+            <p className="mt-2 text-on-surface-muted">In your reference manager, select the papers or collection, choose Export, then select RIS or BibTeX with UTF-8 encoding. Include abstracts and keywords when available.</p>
+          </details>
         </section>
       )}
       {hasData && !analyzing && (
-        <>
+        <div className="space-y-6" key={revision} inert={reading}>
           <StatRow ariaLabel="Import counts">
-            <Stat label="Parsed" value={raw.length} note={`${files.length} source ${files.length === 1 ? "file" : "files"}`} />
+            <Stat label="Parsed" value={raw.length} note={`${sources.length} source ${sources.length === 1 ? "file" : "files"}`} />
             <Stat label="Skipped" value={skipped} tone={skipped ? "warning" : "default"} />
             <Stat label="Duplicates" value={duplicates} note="By DOI or PMID" />
-            <Stat label="Unique" value={records.length} tone="primary" />
+            <Stat label="Unique" value={groups.length} tone="primary" />
           </StatRow>
           <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
-            {files.map((file, i) => (
-              <div key={i}>
+            {sources.map(file => (
+              <div key={file.id}>
                 <p><strong>{file.name}</strong> · {file.records.length} parsed · {file.skipped} skipped</p>
-                {file.warnings.map((warning) => <p key={warning} className="text-warning">{warning}</p>)}
+                {file.warnings.map((warning, index) => <p key={index} className="text-warning">{warning}</p>)}
               </div>
             ))}
-            <p className="text-on-surface-muted">The first matching record is kept. Missing identifiers can be filled from later matches. Check for duplicates without a shared identifier.</p>
+            {latestBatch > 1 && <BatchSummary project={project} groups={groups} />}
+            <p className="text-on-surface-muted">Papers without a shared DOI or PMID can appear more than once.</p>
           </div>
+          <DuplicateReview project={project} view={view} onChange={change} />
           <div className="flex flex-wrap items-center gap-3">
-            <Button leadingIcon="chart" disabled={!included.length || reading} onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
-            {!example && <Button variant="outline" leadingIcon="plus" loading={reading} onClick={() => picker.current?.click()}>Add files</Button>}
-            {canSave && !excluded.size && <SaveProject records={raw} disabled={reading} />}
+            <Button leadingIcon="chart" disabled={blocked || !included.length} aria-describedby={blocked ? "review-required" : undefined}
+              onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
+            <ReferenceDownloads records={included} blocked={blocked} />
+            {!example && <Button variant="outline" leadingIcon="plus" onClick={() => picker.current?.click()}>Add files</Button>}
+            {writable && canSend && <SaveProject records={raw} disabled={reading} />}
           </div>
-          {canSave && excluded.size > 0 && <p className="text-sm text-on-surface-muted">Exclusions apply to browser analysis and downloads. Restore all records to save the full import as a project.</p>}
-          <ReferenceList records={records} excluded={excluded} onToggle={(index) => {
-            const next = new Set(excluded);
-            if (next.has(index)) next.delete(index);
-            else next.add(index);
-            setExcluded(next);
+          {writable && !canSend && <p className="text-sm text-on-surface-muted">Only fresh imports without local decisions can create a server project. Use Download project to keep this review.</p>}
+          <ReferenceList groups={groups} excluded={excluded} latestBatch={latestBatch} onReason={(id, text) => {
+            const exclusions = project.exclusions.map(item => item.groupId !== id ? item :
+              text.trim() ? { groupId: id, reason: text } : { groupId: id });
+            change({ ...project, exclusions });
+          }} onToggle={groupId => {
+            const exclusions = excluded.has(groupId)
+              ? project.exclusions.filter(item => item.groupId !== groupId)
+              : [...project.exclusions, { groupId }];
+            change({ ...project, exclusions });
           }} />
-        </>
+        </div>
       )}
       {analyzing && (
-        <BrowserAnalysis
-          records={included}
-          metadata={{ imported: records.length, duplicates, skipped, excluded: excluded.size, sources: files.map((file) => file.name) }}
-          onBack={() => { setAnalyzing(false); returnToTop(); }}
-        />
+        <div className="space-y-6" inert={reading}>
+          <BrowserAnalysis
+            records={included}
+            metadata={{
+              imported: groups.length, duplicates, skipped, excluded: excluded.size, sources: sources.map(file => file.name),
+              preferred: choices.length, separated: assignments.filter(a => a.recordId === a.targetGroupId).length,
+              assigned: assignments.filter(a => a.recordId !== a.targetGroupId).length,
+            }}
+            onBack={() => { setAnalyzing(false); returnToTop(); }}
+          />
+        </div>
       )}
       <ConfirmDialog
         open={clearing} title="Clear these references?" confirmLabel="Clear references" tone="danger"
-        description="This clears the files and exclusions from this tab. Your original files and downloads are unchanged."
-        onCancel={() => setClearing(false)} onConfirm={clear}
+        description="This clears the current review from this tab. Your original files and downloads are unchanged."
+        onCancel={() => setClearing(false)} onConfirm={() => replace(emptyProject())}
+      />
+      <ConfirmDialog
+        open={!!replacement} title="Replace this review?" confirmLabel="Replace review" tone="danger"
+        description="Opening this project clears the review in this tab. Cancel and download your current project first to keep your changes."
+        onCancel={() => setReplacement(null)} onConfirm={() => { if (replacement) replace(replacement); }}
       />
     </div>
   );
+}
+
+function BatchSummary({ project, groups }: { project: ReviewProject; groups: ReturnType<typeof resolveProject>["groups"] }) {
+  const counts = new Map<number, { parsed: number; skipped: number; added: number }>();
+  for (const source of project.sources) {
+    const row = counts.get(source.batchId) ?? { parsed: 0, skipped: 0, added: 0 };
+    row.parsed += source.records.length;
+    row.skipped += source.skipped;
+    counts.set(source.batchId, row);
+  }
+  for (const group of groups) counts.get(group.batchId)!.added++;
+  return [...counts].map(([id, row]) => (
+    <p key={id} className="font-semibold">Batch {id} · {row.added} new · {row.parsed - row.added} matched · {row.skipped} skipped</p>
+  ));
 }
 
 function SaveProject({ records, disabled }: { records: ReferenceRecord[]; disabled: boolean }) {
@@ -178,9 +286,9 @@ function SaveProject({ records, disabled }: { records: ReferenceRecord[]; disabl
 
   return (
     <>
-      <Button variant="ghost" disabled={disabled} onClick={() => { setError(""); setOpen(true); }}>Save as project</Button>
+      <Button variant="ghost" disabled={disabled} onClick={() => { setError(""); setOpen(true); }}>Create server project</Button>
       <ConfirmDialog
-        open={open} title="Save as project?" confirmLabel="Send and save"
+        open={open} title="Create server project?" confirmLabel="Send and save"
         description={
           <div className="space-y-4">
             <p>This sends all {records.length} parsed records, including abstracts and duplicates, to your configured BibMedEd server. It removes duplicates and opens a new project for screening.</p>

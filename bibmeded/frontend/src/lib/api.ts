@@ -128,7 +128,9 @@ export const projectsApi = {
   createSample: () =>
     api.post<Project>('/api/projects/sample'),
   importReferences: (name: string, records: ReferenceRecord[]) =>
-    api.post<Project>('/api/projects/import', { name, records }),
+    api.post<Project>('/api/projects/import', {
+      name, records: records.map(record => ({ ...record, literalAuthors: undefined })),
+    }),
   update: (id: number, data: ProjectUpdateInput) =>
     api.patch<Project>(`/api/projects/${id}`, data),
   delete: (id: number) => api.delete(`/api/projects/${id}`),

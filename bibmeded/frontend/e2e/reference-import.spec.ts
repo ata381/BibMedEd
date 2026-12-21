@@ -8,7 +8,7 @@ function file(name: string, text: string) {
 }
 const library = [
   file("results.RIS", "TY  - JOUR\nTI  - Rural placements\nAU  - Adair, Kim\nDO  - 10.1000/demo\nPY  - 2021\nER  -\nTY  - JOUR\nPY  - 2020\nER  -"),
-  file("library.bibtex", "@article{a,title={Duplicate title},doi={10.1000/DEMO}}\n@article{b,title={Feedback},author={Lee, Jan},year={2025},citations={4}}"),
+  file("library.bibtex", "@article{a,title={Duplicate title},doi={10.1000/DEMO},author={{Study Group}}}\n@article{b,title={Feedback},author={Lee, Jan},year={2025},citations={4}}"),
 ];
 
 async function checkLayout(page: Page) {
@@ -21,11 +21,11 @@ test("mixed exports can be screened, analyzed and downloaded in a read-only work
   await installMockApi(page, { readOnly: true });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/import");
-  await page.locator("input[type=file]").setInputFiles(library);
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
   await expect(page.getByText("2 in analysis · 0 excluded")).toBeVisible();
   await expect(page.getByText("Duplicate title")).toHaveCount(0);
   await expect(page.getByText(/1 parsed · 1 skipped/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save as project" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
   await checkLayout(page);
   await page.getByLabel("Search references").fill("Adair");
   await page.getByRole("button", { name: /Exclude Rural/ }).click();
@@ -60,25 +60,46 @@ test("project creation needs explicit consent and sends parsed records without f
     return route.fulfill({ status: 201, json: { id: 1 } });
   });
   await page.goto("/import");
-  await page.locator("input[type=file]").setInputFiles(library);
-  await page.getByRole("button", { name: "Save as project" }).click();
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  await page.getByRole("button", { name: "Create server project" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
-  await page.getByRole("button", { name: "Save as project" }).click();
+  await page.getByRole("button", { name: "Create server project" }).click();
   await page.getByLabel("Project name").fill("My review");
+  await page.getByRole("alertdialog").evaluate(dialog => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["@misc{p,title={Unconfirmed}}"], "extra.bib"));
+    dialog.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await expect(page.getByRole("alertdialog")).toContainText("all 3 parsed records");
   expect(posts).toHaveLength(0);
   await page.getByRole("button", { name: "Send and save" }).click();
   await expect(page).toHaveURL(/projects\/1\/results/);
   expect(posts).toHaveLength(1);
-  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex/);
+  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex|literalAuthors/);
   expect(JSON.parse(posts[0])).toMatchObject({
     name: "My review", records: [{ format: "ris" }, { format: "bibtex" }, { format: "bibtex" }],
   });
 });
 
+test("filtered screening keeps keyboard focus and the header fits a narrow tablet", async ({ page }) => {
+  await installMockApi(page);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/import");
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  const filter = page.getByLabel("Show references");
+  await filter.selectOption("included");
+  await page.getByRole("button", { name: /Exclude Rural/ }).press("Enter");
+  const last = page.getByRole("button", { name: /Exclude Feedback/ });
+  await expect(last).toBeFocused();
+  await last.press("Enter");
+  await expect(filter).toBeFocused();
+  await checkLayout(page);
+});
+
 test("invalid batches leave the previous collection intact", async ({ page }) => {
   await installMockApi(page);
   await page.goto("/import");
-  const picker = page.locator("input[type=file]");
+  const picker = page.getByLabel("Reference files", { exact: true });
   await picker.setInputFiles(file("broken.ris", "unreadable"));
   const alert = page.getByRole("main").getByRole("alert");
   await expect(alert).toContainText("No readable references");
@@ -89,7 +110,7 @@ test("invalid batches leave the previous collection intact", async ({ page }) =>
   await picker.setInputFiles(library[1]);
   await expect(page.getByText("2 in analysis · 0 excluded")).toBeVisible();
   await page.getByRole("button", { name: /Exclude Feedback/ }).click();
-  await expect(page.getByRole("button", { name: "Save as project" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("button", { name: "Choose files" })).toBeVisible();
 });
@@ -100,7 +121,87 @@ test("the built-in example keeps synthetic records separate from personal files"
   await page.getByText("Try an example").click();
   await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add files" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Save as project" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze in browser" }).click();
   await expect(page.getByText("Counts supplied for 1 of 3")).toBeVisible();
+});
+
+test("reopening is atomic and keeps screening local on a writable installation", async ({ page }) => {
+  await installMockApi(page);
+  const sent: string[] = [];
+  page.on("request", r => { if (r.method() === "POST") sent.push(r.url()); });
+  await page.goto("/import");
+  const references = page.getByLabel("Reference files", { exact: true });
+  const projects = page.getByLabel("Project file", { exact: true });
+  await references.setInputFiles(library);
+  await page.getByRole("button", { name: /Exclude Rural/ }).click();
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download project" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("review.bibmeded");
+  const saved = await download.path();
+  await page.getByRole("button", { name: "Review references" }).click();
+  await page.getByRole("button", { name: /Exclude Feedback/ }).click();
+  await expect(page.getByRole("button", { name: "Download project" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Export 0 references" })).toBeDisabled();
+  await projects.setInputFiles(file("bad.bibmeded", "bad"));
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Invalid project");
+  await expect(page.getByText("0 in analysis · 2 excluded")).toBeVisible();
+  const resume = file("resume.bibmeded", await readFile(saved, "utf8"));
+  await projects.setInputFiles(resume);
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("0 in analysis · 2 excluded")).toBeVisible();
+  await projects.setInputFiles(resume);
+  await page.getByRole("button", { name: "Replace review" }).click();
+  await expect(page.getByText("1 in analysis · 1 excluded")).toBeVisible();
+  await page.getByRole("button", { name: /Restore Rural/ }).click();
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
+  await references.setInputFiles(file("results.RIS", "TY  - JOUR\nTI  - New item\nER  -\n"));
+  await page.getByLabel("Show references").selectOption("new");
+  await expect(page.getByRole("heading", { name: "New item" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rural placements" })).toHaveCount(0);
+  await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test("the preferred copy reaches analysis and clean downloads without private decisions", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/import");
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  await page.getByRole("button", { name: "Review matches" }).click();
+  await page.getByRole("button", { name: /Use this copy/ }).click();
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Exclude Feedback/ }).click();
+  await page.getByLabel(/Exclusion reason/).fill("Reviewer comment");
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await page.getByRole("button", { name: "Export 1 reference" }).click();
+  await checkLayout(page);
+  for (const format of ["RIS", "BibTeX", "CSV", "HTML report"]) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Download " + format }).click(),
+    ]);
+    const content = await readFile(await download.path(), "utf8");
+    if (format === "HTML report") expect(content).toContain("1 preferred");
+    else expect(content).toContain("Duplicate title");
+    expect(content).not.toMatch(/Rural placements|Feedback|Reviewer comment/);
+  }
+});
+
+test("a reopened example stays isolated from real imports", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/import");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download project" }).click(),
+  ]);
+  const buffer = await readFile(await download.path());
+  await page.reload();
+  await page.getByLabel("Project file", { exact: true }).setInputFiles({
+    name: "sample.bibmeded", mimeType: "application/json", buffer,
+  });
+  await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  await expect(page.getByText(/These references are synthetic/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add files" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
 });
