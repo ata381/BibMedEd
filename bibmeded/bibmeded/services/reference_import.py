@@ -1,10 +1,11 @@
 """Persist a parsed reference collection without dispatching a live search."""
 
 from collections import Counter
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from itertools import batched
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -13,8 +14,14 @@ from bibmeded.models import (
     Author, Journal, Keyword, KeywordType, MethodologyStep, Publication, QueryStatus,
     SearchProject, SearchQuery, publication_authors,
 )
-from bibmeded.schemas.reference_import import ImportedReference, ReferenceImport
+from bibmeded.schemas.reference_import import IMPORT_SOURCES, ImportedReference, ReferenceFormat, ReferenceImport
 from bibmeded.services.cleaning import normalize_name
+
+
+_FORMAT_NAMES: dict[ReferenceFormat, str] = {
+    "ris": "RIS", "bibtex": "BibTeX", "pubmed": "PubMed",
+    "scopus": "Scopus", "wos": "Web of Science",
+}
 
 
 def _deduplicate(records: list[ImportedReference]) -> tuple[list[ImportedReference], Counter[str]]:
@@ -42,16 +49,23 @@ def _deduplicate(records: list[ImportedReference]) -> tuple[list[ImportedReferen
     return kept, removed
 
 
+def _keyword_keys(record: ImportedReference) -> Iterator[tuple[str, KeywordType]]:
+    indexed = set(record.indexed_keywords)
+    index_type = KeywordType.mesh_term if record.format == "pubmed" else KeywordType.index_keyword
+    for i, term in enumerate(record.keywords):
+        yield term, index_type if i in indexed else KeywordType.author_keyword
+
+
 def _ensure_keywords(db: Session, records: list[ImportedReference]) -> None:
     # Take unique-key locks in one order across the entire import, even when
     # simultaneous imports encounter the same terms in opposite batches.
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     statement = insert(Keyword.__table__).on_conflict_do_nothing(index_elements=["term", "type"])
-    terms = sorted({term for record in records for term in record.keywords})
-    for group in batched(terms, 500):
+    keys = sorted({key for record in records for key in _keyword_keys(record)})
+    for group in batched(keys, 500):
         db.execute(statement, [
-            {"term": term, "type": KeywordType.author_keyword, "term_normalized": normalize_name(term)}
-            for term in group
+            {"term": term, "type": kind, "term_normalized": normalize_name(term)}
+            for term, kind in group
         ])
 
 
@@ -63,15 +77,16 @@ def _save_records(db: Session, query: SearchQuery, records: list[ImportedReferen
     journals: dict[str, Journal] = {}
     for batch in batched(records, 250):
         keywords = {}
-        terms = {term for record in batch for term in record.keywords}
-        for group in batched(sorted(terms), 500):
+        by_record = [dict.fromkeys(_keyword_keys(record)) for record in batch]
+        keys = sorted({key for record_keys in by_record for key in record_keys})
+        for group in batched(keys, 400):
             existing = db.scalars(select(Keyword).where(
-                Keyword.type == KeywordType.author_keyword, Keyword.term.in_(group),
+                tuple_(Keyword.term, Keyword.type).in_(group),
             ))
-            keywords.update((kw.term, kw) for kw in existing)
+            keywords.update(((kw.term, kw.type), kw) for kw in existing)
         publications = []
         bylines = []
-        for record in batch:
+        for record, record_keys in zip(batch, by_record, strict=True):
             # Same-name coauthors need distinct links in the ordered byline.
             occurrences = Counter()
             byline = []
@@ -87,11 +102,11 @@ def _save_records(db: Session, query: SearchQuery, records: list[ImportedReferen
                 journals[record.journal] = Journal(name=record.journal)
             identifiers = {k: v for k, v in (("doi", record.doi), ("pmid", record.pmid)) if v}
             publications.append(Publication(
-                project_id=query.project_id, query_id=query.id, source_database=record.format,
+                project_id=query.project_id, query_id=query.id, source_database=IMPORT_SOURCES[record.format],
                 doi=record.doi, pmid=record.pmid, external_ids=identifiers,
                 title=record.title, abstract=record.abstract, year=record.year,
                 publication_type=record.type, citation_count=record.citations,
-                journal=journals.get(record.journal), keywords=[keywords[k] for k in dict.fromkeys(record.keywords)],
+                journal=journals.get(record.journal), keywords=[keywords[k] for k in record_keys],
             ))
         db.add_all(publications)
         db.flush()
@@ -121,7 +136,7 @@ def import_project(db: Session, body: ReferenceImport) -> SearchProject:
     now = datetime.now(timezone.utc)
     formats = Counter(r.format for r in body.records)
     for order, (kind, count) in enumerate(formats.items(), start=1):
-        source = "RIS" if kind == "ris" else "BibTeX"
+        source = _FORMAT_NAMES[kind]
         db.add(MethodologyStep(
             query_id=query.id, step_order=order, phase="import", source=f"{source} import",
             action=f"Imported parsed {source} references. No database search was run.",

@@ -155,8 +155,8 @@ def generate_biblio(
         lines.extend(["This project includes a synthetic demonstration search.", ""])
     if any(s.phase == "import" for s in steps):
         lines.append(
-            "Imported references lack the original database, search strategy, date and limits. "
-            "Supply those details from your search records."
+            "Imported references are labeled by file format. Verify the original database, search strategy, "
+            "date and limits against your search records."
         )
         lines.append("")
     lines += ["| No. | Checklist item (summary) | Project evidence | Reported on page / section |",
@@ -180,8 +180,8 @@ def generate_prisma_s(
             sections.append(
                 f"Import {step.query_id} — {step.source}\nParsed references: {step.records_out}\n"
                 f"Imported at: {_value((step.parameters or {}).get('imported_at'))}\n"
-                "No database search was run for this import. Original database, search query, "
-                "search date and limits: not recorded."
+                "No database search was run for this import. The source label identifies the file format. "
+                "Original search query, search date and limits: not recorded."
             )
             continue
         if step.phase != "search":

@@ -30,13 +30,39 @@ export interface ReportMetadata {
 
 const alphabetical = new Intl.Collator("en", { numeric: true });
 
+function normalizedLabel(text: string) {
+  return text.normalize().trim().replace(/\s+/g, " ");
+}
+
+export function papersWithKeyword(records: ReferenceRecord[], keyword: string) {
+  const key = normalizedLabel(keyword).toLowerCase();
+  return records.filter(record => record.keywords.some(term => normalizedLabel(term).toLowerCase() === key));
+}
+
+export function topicSource(record: ReferenceRecord, keyword: string) {
+  const labels = {
+    pubmed: ["Other term", "MeSH descriptor"],
+    scopus: ["Author keyword", "Index keyword"],
+    wos: ["Author keyword", "Keywords Plus"],
+  };
+  if (record.format === "ris" || record.format === "bibtex") return "Keyword";
+  const [regular, indexed] = labels[record.format];
+  const key = normalizedLabel(keyword).toLowerCase();
+  const indices = new Set(record.indexedKeywords);
+  const origins = new Set<string>();
+  record.keywords.forEach((value, i) => {
+    if (normalizedLabel(value).toLowerCase() === key) origins.add(indices.has(i) ? indexed : regular);
+  });
+  return [...origins].join(" · ");
+}
+
 function frequencies(records: ReferenceRecord[], labels: (record: ReferenceRecord) => string[]) {
   const entries = new Map<string, Frequency>();
   let missing = 0;
   for (const record of records) {
     const seen = new Set<string>();
     for (const text of labels(record)) {
-      const label = text.normalize().trim().replace(/\s+/g, " ");
+      const label = normalizedLabel(text);
       const key = label.toLowerCase();
       if (!key || seen.has(key)) continue;
       seen.add(key);
@@ -135,6 +161,7 @@ const reportStyle = `
 
 export function referencesReport(records: ReferenceRecord[], metadata: ReportMetadata): string {
   const { imported, duplicates, skipped, excluded, sources, title, methods } = metadata;
+  const { preferred = 0, separated = 0, assigned = 0 } = metadata;
   const report = analyzeReferences(records);
   const { citations, missing } = report;
   const heading = escapeHtml(title?.trim() || "Bibliometric report");
@@ -159,7 +186,7 @@ export function referencesReport(records: ReferenceRecord[], metadata: ReportMet
 <h2>Sources and methods</h2>
 ${sources.length ? `<ul>${sources.map((source) => `<li>${escapeHtml(source)}</li>`).join("")}</ul>` : "<p>No source names supplied.</p>"}
 <p>BibMedEd processed the supplied files locally. The importer skips malformed, untitled or oversized entries and matches duplicates by normalized DOI or PMID. By default it keeps the first matching record and fills missing identifiers where available. Imported counts reflect the papers retained after duplicate review.</p>
-<p>Manual duplicate decisions included ${escapeHtml(metadata.preferred ?? 0)} preferred copies, ${escapeHtml(metadata.separated ?? 0)} copies kept separate and ${escapeHtml(metadata.assigned ?? 0)} confirmed matches. Excluded papers were omitted from the analysis.</p>
+<p>Manual duplicate decisions included ${escapeHtml(preferred)} preferred ${preferred === 1 ? "copy" : "copies"}, ${escapeHtml(separated)} ${separated === 1 ? "copy" : "copies"} kept separate and ${escapeHtml(assigned)} confirmed ${assigned === 1 ? "match" : "matches"}. Excluded papers were omitted from the analysis.</p>
 ${methods?.trim() ? `<p>${escapeHtml(methods)}</p>` : ""}
 <h2>Citation coverage</h2>
 <p>${citations.total === null ? "No citation counts available." :

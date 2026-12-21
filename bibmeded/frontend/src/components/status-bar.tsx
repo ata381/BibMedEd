@@ -21,7 +21,7 @@ export function StatusBar() {
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Icon name="layers" size={13} />
-        {importing ? "RIS · BibTeX" : `${DATA_SOURCES.length} sources · ${ANALYSIS_MODULES.length} analyses`}
+        {importing ? "5 import formats" : `${DATA_SOURCES.length} sources · ${ANALYSIS_MODULES.length} analyses`}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />

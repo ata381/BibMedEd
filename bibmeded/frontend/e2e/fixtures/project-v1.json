@@ -1,0 +1,105 @@
+{
+  "kind": "bibmeded",
+  "version": 1,
+  "matchPolicy": "exact-v1",
+  "example": false,
+  "sources": [
+    {
+      "id": 1,
+      "batchId": 1,
+      "format": "ris",
+      "name": "training.ris",
+      "size": 131,
+      "records": [
+        {
+          "format": "ris",
+          "title": "Feedback in clinical skills",
+          "authors": [],
+          "year": null,
+          "journal": null,
+          "doi": "10.1000/a",
+          "pmid": null,
+          "abstract": null,
+          "keywords": [],
+          "type": "JOUR",
+          "citations": 0
+        },
+        {
+          "format": "ris",
+          "title": "Dental education",
+          "authors": [],
+          "year": null,
+          "journal": null,
+          "doi": "10.1000/b",
+          "pmid": null,
+          "abstract": null,
+          "keywords": [],
+          "type": "JOUR",
+          "citations": null
+        }
+      ],
+      "skipped": 0,
+      "warnings": []
+    },
+    {
+      "id": 2,
+      "batchId": 1,
+      "format": "bibtex",
+      "name": "training.bib",
+      "size": 171,
+      "records": [
+        {
+          "format": "bibtex",
+          "title": "Feedback during clinical skills training",
+          "authors": [
+            "Clinical Skills Consortium"
+          ],
+          "year": null,
+          "journal": null,
+          "doi": "10.1000/a",
+          "pmid": null,
+          "abstract": null,
+          "keywords": [],
+          "type": "article",
+          "citations": null,
+          "literalAuthors": [
+            0
+          ]
+        },
+        {
+          "format": "bibtex",
+          "title": "Veterinary education",
+          "authors": [],
+          "year": null,
+          "journal": null,
+          "doi": "10.1000/b",
+          "pmid": null,
+          "abstract": null,
+          "keywords": [],
+          "type": "article",
+          "citations": null
+        }
+      ],
+      "skipped": 0,
+      "warnings": []
+    }
+  ],
+  "exclusions": [
+    {
+      "groupId": "2.2",
+      "reason": "Veterinary students"
+    }
+  ],
+  "choices": [
+    {
+      "groupId": "1.1",
+      "preferredId": "2.1"
+    }
+  ],
+  "assignments": [
+    {
+      "recordId": "2.2",
+      "targetGroupId": "2.2"
+    }
+  ]
+}

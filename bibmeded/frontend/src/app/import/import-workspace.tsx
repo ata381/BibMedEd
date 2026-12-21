@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, Icon, PageHeader, Stat, StatRow } from "@/components/ui";
 import { isPagesDemo, projectsApi } from "@/lib/api";
 import { useReadOnly } from "@/lib/read-only";
-import type { ReferenceRecord } from "@/lib/references";
+import { formatNames, type ReferenceRecord } from "@/lib/references";
 import { emptyProject, type ReviewProject } from "@/lib/project-types";
 import { projectBlob, readProject } from "@/lib/project-file";
 import { resolveProject } from "@/lib/review-project";
-import { exampleFiles, readFiles } from "./files";
+import { acceptedFiles, exampleFiles, readFiles } from "./files";
 import { downloadBlob } from "./download";
 import { ReferenceList } from "./reference-list";
 import { BrowserAnalysis } from "./browser-analysis";
@@ -134,7 +134,7 @@ export function ImportWorkspace() {
         className="md:max-lg:[&>div]:flex-col md:max-lg:[&>div]:items-start"
         eyebrow="Browser workspace"
         title={analyzing ? "Reference analysis" : hasData ? "Review references" : "Import references"}
-        lede={!hasData ? "Bring your own RIS or BibTeX exports, or pick up a review you started earlier." : undefined}
+        lede={!hasData ? "Combine database exports, check matching papers and choose which studies to keep." : undefined}
         aside={hasData && (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" leadingIcon="download" variant="outline" disabled={reading} onClick={save}>Download project</Button>
@@ -152,7 +152,7 @@ export function ImportWorkspace() {
         </div>
       </div>
       {example && <p className="text-sm text-primary">These references are synthetic. Choose <strong>Start over</strong> to import your own files.</p>}
-      <input ref={picker} type="file" multiple hidden aria-label="Reference files" accept=".ris,.bib,.bibtex"
+      <input ref={picker} type="file" multiple hidden aria-label="Reference files" accept={acceptedFiles}
         onChange={event => {
           void load(Array.from(event.target.files ?? []), "references");
           event.target.value = "";
@@ -171,7 +171,9 @@ export function ImportWorkspace() {
         >
           <Icon name="fileText" size={36} className="mx-auto mb-4 text-primary" />
           <h2 className="text-2xl">Drop reference files here</h2>
-          <p className="mt-2 text-sm text-on-surface-muted">.ris, .bib or .bibtex · UTF-8 · 50 files · 10 MiB and 10,000 entries total</p>
+          <p className="mt-3 text-sm font-medium">PubMed (.nbib) · Scopus (.csv) · Web of Science (.txt)</p>
+          <p className="mt-1 text-sm font-medium">RIS (.ris) · BibTeX (.bib or .bibtex)</p>
+          <p className="mt-2 text-sm text-on-surface-muted">UTF-8 · 50 files · 10 MiB and 10,000 entries total</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
             <Button leadingIcon="folder" disabled={reading} onClick={() => picker.current?.click()}>Choose files</Button>
             <Button variant="outline" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>
@@ -180,7 +182,12 @@ export function ImportWorkspace() {
           <p className="mt-4 text-sm text-on-surface-muted">To resume a review, open one .bibmeded file.</p>
           <details className="mx-auto mt-5 max-w-xl text-sm">
             <summary className="cursor-pointer font-semibold text-primary">How do I get reference files?</summary>
-            <p className="mt-2 text-on-surface-muted">In your reference manager, select the papers or collection, choose Export, then select RIS or BibTeX with UTF-8 encoding. Include abstracts and keywords when available.</p>
+            <ul className="mt-4 space-y-3 text-left leading-relaxed text-on-surface-muted">
+              <li><strong>PubMed</strong> — Select your results, then choose Send to → Citation manager → Create file.</li>
+              <li><strong>Scopus</strong> — Export CSV with English headings. Include Title, Source title, DOI and Cited by.</li>
+              <li><strong>Web of Science</strong> — Export a Plain Text File and choose Full Record.</li>
+              <li><strong>Reference managers</strong> — Export RIS or BibTeX. Include abstracts and keywords when available.</li>
+            </ul>
           </details>
         </section>
       )}
@@ -195,7 +202,7 @@ export function ImportWorkspace() {
           <div className="space-y-2 text-sm [overflow-wrap:anywhere]">
             {sources.map(file => (
               <div key={file.id}>
-                <p><strong>{file.name}</strong> · {file.records.length} parsed · {file.skipped} skipped</p>
+                <p><strong>{file.name}</strong> · {formatNames[file.format]} · {file.records.length} parsed · {file.skipped} skipped</p>
                 {file.warnings.map((warning, index) => <p key={index} className="text-warning">{warning}</p>)}
               </div>
             ))}
@@ -228,7 +235,8 @@ export function ImportWorkspace() {
           <BrowserAnalysis
             records={included}
             metadata={{
-              imported: groups.length, duplicates, skipped, excluded: excluded.size, sources: sources.map(file => file.name),
+              imported: groups.length, duplicates, skipped, excluded: excluded.size,
+              sources: sources.map(file => file.name + " · " + formatNames[file.format]),
               preferred: choices.length, separated: assignments.filter(a => a.recordId === a.targetGroupId).length,
               assigned: assignments.filter(a => a.recordId !== a.targetGroupId).length,
             }}

@@ -16,6 +16,21 @@ const book: ReferenceRecord = {
   authors: [], journal: null, doi: null, pmid: null, abstract: null, citations: null, keywords: [],
 };
 
+test("database publication types export to RIS and BibTeX without inventing article types", () => {
+  for (const [format, type, ris, bib] of [
+    ["pubmed", "Journal Article", "JOUR", "article"],
+    ["pubmed", "Randomized Controlled Trial", "JOUR", "article"],
+    ["scopus", "Conference Paper", "CPAPER", "inproceedings"],
+    ["scopus", "Book Chapter", "CHAP", "incollection"],
+    ["wos", "Review; Early Access", "JOUR", "article"],
+    ["wos", "Unrecognized", "GEN", "misc"],
+  ] as const) {
+    const records = [{ ...paper, format, type }];
+    expect(referencesRis(records)).toContain("TY  - " + ris);
+    expect(referencesBibtex(records)).toContain("@" + bib + "{");
+  }
+});
+
 test("cleaned RIS writes ordered single-line tags and preserves zero and missing counts", () => {
   const ris = referencesRis([paper, book]);
   expect(ris).toBe([
@@ -78,7 +93,29 @@ test("exports map proceedings, preserve keyword punctuation and handle empty col
   expect(bib).toContain("@inproceedings{");
   expect(bib).toContain("booktitle = {Education Symposium}");
   expect(bib).toContain("author = {Khan, Jan and others}");
-  expect(bib).toContain("keywords = {assessment, clinical; nursing}");
+  expect(bib).toContain("keywords = {{assessment, clinical}; nursing}");
+  expect(parseReferences(bib, "bibtex").records[0].keywords).toEqual(record.keywords);
+});
+
+test("MeSH descriptors do not create false shared topics after a BibTeX round trip", () => {
+  const { records } = parseReferences([
+    "PMID- 101", "TI  - Study A", "MH  - Education, Medical/methods",
+    "PMID- 102", "TI  - Study B", "MH  - Students, Medical",
+  ].join("\n"), "pubmed");
+  const restored = parseReferences(referencesBibtex(records), "bibtex");
+  expect(restored.records.map(r => r.keywords)).toEqual([["Education, Medical"], ["Students, Medical"]]);
+  expect(parseReferences("@article{a,title={Trial},keywords={X, {Y, Z}; ABC}}", "bibtex").records[0].keywords)
+    .toEqual(["X", "Y, Z", "ABC"]);
+});
+
+test("abbreviated database authors keep their surnames in BibTeX", () => {
+  const pubmed = parseReferences("PMID- 12\nTI  - Study\nAU  - Diaz T\nAU  - van Dijk RJ Jr\nCN  - Team ABC", "pubmed");
+  expect(referencesBibtex(pubmed.records)).toContain("author = {Diaz, T and van Dijk, Jr, RJ and {Team ABC}}");
+  const scopus = parseReferences('Title,Authors,Cited by\nTrial,"de Wit A.B., Wong J.",0', "scopus");
+  expect(referencesBibtex(scopus.records)).toContain("author = {de Wit, A.B. and Wong, J.}");
+  const wos = parseReferences("PT J\nTI Skills\nAU Li Y\n   Bo, X.\nER\nEF", "wos");
+  expect(referencesBibtex(wos.records)).toContain("author = {Li, Y and Bo, X.}");
+  expect(referencesBibtex([{ ...paper, authors: ["Diaz T"] }])).toContain("author = {Diaz T}");
 });
 
 test("untrusted text cannot inject tags, entries or BibTeX directives", () => {

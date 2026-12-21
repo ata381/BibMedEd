@@ -17,6 +17,7 @@ from bibmeded.models import Publication, ScreeningDecision, SearchQuery
 from bibmeded.models.author import Affiliation
 from bibmeded.models.keyword import KeywordType
 from bibmeded.models.methodology import MethodologyStep
+from bibmeded.schemas.reference_import import IMPORT_SOURCES
 from bibmeded.services.cleaning import explicit_country_suffix
 from bibmeded.services.reporting_checklist import generate_biblio, generate_prisma_s
 from bibmeded.services.prisma import ExclusionSummary, PrismaCounts, compute_counts, render_svg, summarize_exclusions
@@ -140,6 +141,16 @@ def _ris_safe(value: str) -> str:
 _RIS_TO_BIBTEX = {"JOUR": "article", "BOOK": "book", "CHAP": "incollection", "CPAPER": "inproceedings",
                   "CONF": "proceedings", "RPRT": "techreport", "GEN": "misc"}
 _BIBTEX_TO_RIS = {v: k for k, v in _RIS_TO_BIBTEX.items()}
+_FILE_SOURCES = frozenset(IMPORT_SOURCES.values())
+_DOCUMENT_TYPE_TO_RIS = {
+    "article": "JOUR", "journal article": "JOUR", "review": "JOUR",
+    "systematic review": "JOUR", "meta-analysis": "JOUR", "editorial": "JOUR",
+    "editorial material": "JOUR", "letter": "JOUR", "note": "JOUR", "short survey": "JOUR",
+    "case reports": "JOUR", "clinical trial": "JOUR", "randomized controlled trial": "JOUR",
+    "comparative study": "JOUR", "book": "BOOK", "book chapter": "CHAP", "chapter": "CHAP",
+    "book section": "CHAP", "proceedings paper": "CPAPER", "conference paper": "CPAPER",
+    "conference review": "CONF", "report": "RPRT", "technical report": "RPRT",
+}
 
 
 def _export_types(pub: Publication) -> tuple[str, str]:
@@ -152,6 +163,9 @@ def _export_types(pub: Publication) -> tuple[str, str]:
         if bib in ("preamble", "string", "comment"):
             bib = "misc"
         return _BIBTEX_TO_RIS.get(bib, "GEN"), bib
+    if pub.source_database in _FILE_SOURCES:
+        ris = _DOCUMENT_TYPE_TO_RIS.get(kind.partition(";")[0].strip().lower(), "GEN")
+        return ris, _RIS_TO_BIBTEX[ris]
     return "JOUR", "article"
 
 
@@ -169,9 +183,9 @@ def generate_ris(pubs: list[Publication]) -> str:
         if pub.doi:
             lines.append(f"DO  - {_ris_safe(pub.doi)}")
         lines.append(f"AN  - {pub.source_id or pub.pmid or ''}")
-        if pub.source_database in ("ris", "bibtex") and pub.pmid:
+        if pub.source_database in _FILE_SOURCES and pub.pmid:
             lines.append(f"UR  - https://pubmed.ncbi.nlm.nih.gov/{_ris_safe(pub.pmid)}/")
-        if pub.source_database in ("ris", "bibtex") and pub.citation_count is not None:
+        if pub.source_database in _FILE_SOURCES and pub.citation_count is not None:
             lines.append(f"N1  - Times cited: {pub.citation_count}")
         if pub.abstract:
             lines.append(f"AB  - {_ris_safe(pub.abstract)}")
@@ -188,6 +202,7 @@ def generate_ris(pubs: list[Publication]) -> str:
 _WOS_BOM = "\ufeff"
 _WOS_HEADER = ("FN Clarivate Analytics Web of Science", "VR 1.0")
 _WOS_CONTINUATION = "   "
+_SURNAME_FIRST_SOURCES = {"pubmed", IMPORT_SOURCES["pubmed"], IMPORT_SOURCES["scopus"], IMPORT_SOURCES["wos"]}
 _DOI_PATTERN = re.compile(r"^10\.\d{4,9}/\S+$", re.IGNORECASE)
 
 
@@ -201,15 +216,15 @@ def _wos_tag(tag: str, values: list[str]) -> list[str]:
 def _wos_name_parts(name: str, source_database: str) -> tuple[str, str]:
     """Split a stored author name into (surname, given names).
 
-    PubMed stores persons as "Surname, Given" and collective authors without a
-    comma, so a comma-less PubMed name is kept whole. Other adapters store
-    "Given Surname", where the last token is taken as the surname.
+    PubMed and the three database file formats can have collective authors
+    or surname-first abbreviations without commas. Preserve them as given.
+    Other adapters store "Given Surname".
     """
     name = " ".join(_ris_safe(name).split())
     if "," in name:
         surname, given = name.split(",", 1)
         return surname.strip(), given.strip()
-    if source_database == "pubmed" or " " not in name:
+    if source_database in _SURNAME_FIRST_SOURCES or " " not in name:
         return name, ""
     given, surname = name.rsplit(" ", 1)
     return surname, given
@@ -261,8 +276,8 @@ def _wos_addresses(pub: Publication, short_names: list[str]) -> list[str]:
     return [f"[{'; '.join(names)}] {address}" for address, names in authors_by_address.items()]
 
 
-def _wos_keywords(pub: Publication, kind: KeywordType) -> str:
-    terms = (_ris_safe(k.term or "") for k in pub.keywords if k.type == kind)
+def _wos_keywords(pub: Publication, *kinds: KeywordType) -> str:
+    terms = (_ris_safe(k.term or "") for k in pub.keywords if k.type in kinds)
     return "; ".join(term for term in terms if term)
 
 
@@ -356,7 +371,7 @@ def _wos_record(pub: Publication, corpus_index: dict[str, Publication]) -> list[
         *_wos_tag("SO", [journal.name if journal else ""]),
         *_wos_tag("DT", [pub.publication_type or ""]),
         *_wos_tag("DE", [_wos_keywords(pub, KeywordType.author_keyword)]),
-        *_wos_tag("ID", [_wos_keywords(pub, KeywordType.mesh_term)]),
+        *_wos_tag("ID", [_wos_keywords(pub, KeywordType.mesh_term, KeywordType.index_keyword)]),
         *_wos_tag("AB", [pub.abstract or ""]),
         *_wos_tag("C1", _wos_addresses(pub, short_names)),
         *_wos_tag("CR", _wos_cited_references(pub, corpus_index)),
@@ -412,6 +427,11 @@ def _bibtex_safe(value: str | None) -> str:
         return ""
     clean = _ris_safe(value).strip()
     return _LATEX_REGEX.sub(lambda m: _LATEX_ESCAPES[m.group(1)], clean)
+
+
+def _bibtex_keyword(value: str) -> str:
+    term = _bibtex_safe(value)
+    return f"{{{term}}}" if "," in term or ";" in term else term
 
 
 def _bibtex_identifier(value: str) -> str:
@@ -498,11 +518,11 @@ def generate_bibtex(pubs: list[Publication]) -> str:
         if pub.abstract:
             fields.append(f"  abstract = {{{_bibtex_safe(pub.abstract)}}}")
 
-        if pub.source_database in ("ris", "bibtex"):
+        if pub.source_database in _FILE_SOURCES:
             if pub.citation_count is not None:
                 fields.append(f"  citations = {{{pub.citation_count}}}")
             if pub.keywords:
-                fields.append("  keywords = {" + "; ".join(_bibtex_safe(k.term) for k in pub.keywords) + "}")
+                fields.append("  keywords = {" + "; ".join(_bibtex_keyword(k.term) for k in pub.keywords) + "}")
         entry_type = _export_types(pub)[1]
         if fields:
             entries.append(f"@{entry_type}{{{cite_key},\n" + ",\n".join(fields) + "\n}")
@@ -852,7 +872,7 @@ def generate_methodology(
         if step.phase == "import":
             lines.append(f"    Imported at: {step.parameters['imported_at']}")
             lines.append(f"    Parsed references: {step.records_out}")
-            lines.append("    Original database, search query, search date and limits: not recorded")
+            lines.append("    File format only. Original search query, search date and limits: not recorded")
         elif step.phase == "search":
             query_str = step.parameters.get("query", "")
             if query_str:

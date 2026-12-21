@@ -168,8 +168,8 @@ start a new tag or record.
 | `TI` | Title | title |
 | `SO` | Source title | journal name |
 | `DT` | Document type | publication type, as the source gave it |
-| `DE` | Author keywords, separated by `; ` | keywords the source supplied (not MeSH) |
-| `ID` | MeSH terms, separated by `; ` | MeSH terms |
+| `DE` | Keywords separated by `; ` | Author keywords and other supplied terms |
+| `ID` | Index terms separated by `; ` | PubMed MeSH descriptors, Scopus index terms or Web of Science Keywords Plus |
 | `AB` | Abstract | abstract |
 | `C1` | One address per line, `[Authors] Affiliation, Country.` | author affiliations (see below) |
 | `CR` | One cited reference per line, `SURNAME I, YEAR, SOURCE, DOI <doi>` or `DOI <doi>` | reference list (see below) |
@@ -214,9 +214,9 @@ Known gaps:
   country is appended, because VOSviewer takes the last comma-separated part as the country.
   Every address ends with a period, because Bibliometrix splits addresses and matches
   countries on it.
-- **`ID` holds MeSH terms**, not Clarivate's KeyWords Plus, and `UT` is not a Web of Science
-  accession number. Bibliometrix reads both as plain text, so analyses run, but
-  results labelled "Keywords Plus" are MeSH-based.
+- **Index terms.** Check the source of each record before interpreting `ID`. A tool may
+  label every value “Keywords Plus” even where it came from MeSH or Scopus. The `UT`
+  field holds BibMedEd's source identifier. File imports omit cited reference lists.
 - **Not exported:** language, volume, issue, pages, funding, reprint address, research
   areas and cited-reference details, because BibMedEd does not store them.
 

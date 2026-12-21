@@ -1,5 +1,11 @@
-import { parseReferences } from "@/lib/references";
+import { parseReferences, type ReferenceFormat } from "@/lib/references";
 import { MAX_ENTRIES, MAX_FILES, MAX_INPUT_BYTES, type ProjectSource } from "@/lib/project-types";
+
+const formats = new Map<string, ReferenceFormat>([
+  [".nbib", "pubmed"], [".csv", "scopus"], [".txt", "wos"],
+  [".ris", "ris"], [".bib", "bibtex"], [".bibtex", "bibtex"],
+]);
+export const acceptedFiles = [...formats.keys()].join(",");
 
 export async function readFiles(previous: ProjectSource[], files: File[]) {
   if (previous.length + files.length > MAX_FILES) throw new Error("Choose up to 50 files at a time.");
@@ -9,8 +15,8 @@ export async function readFiles(previous: ProjectSource[], files: File[]) {
   const batchId = (previous.at(-1)?.batchId ?? 0) + 1;
   let entries = previous.reduce((n, file) => n + file.records.length + file.skipped, 0);
   for (const file of files) {
-    const format = /\.ris$/i.test(file.name) ? "ris" : /\.bib(tex)?$/i.test(file.name) ? "bibtex" : null;
-    if (!format) throw new Error("Choose RIS (.ris) or BibTeX (.bib or .bibtex) files only.");
+    const format = formats.get(file.name.slice(file.name.lastIndexOf(".")).toLowerCase());
+    if (!format) throw new Error("Choose PubMed (.nbib), Scopus (.csv), Web of Science (.txt), RIS (.ris) or BibTeX (.bib or .bibtex) files.");
     let input: string;
     try {
       input = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
@@ -26,15 +32,21 @@ export async function readFiles(previous: ProjectSource[], files: File[]) {
 }
 
 export function exampleFiles() {
-  const ris = [
-    "TY  - JOUR", "TI  - Feedback in clinical skills training", "AU  - Lee, May",
-    "PY  - 2023", "JO  - Education Quarterly", "KW  - Feedback", "KW  - Simulation", "DO  - 10.1000/example-review", "ER  -",
-    "TY  - JOUR", "TI  - Peer learning in simulation", "AU  - Patel, Dev", "AU  - Lee, May",
-    "PY  - 2024", "JO  - Education Quarterly", "KW  - Simulation", "ER  -",
+  const pubmed = [
+    "PMID- 9999999999", "TI  - Feedback in clinical skills training", "FAU - Lee, May",
+    "DP  - 2023", "JT  - Education Quarterly", "PT  - Journal Article", "OT  - Feedback", "OT  - Simulation",
+    "AB  - Medical students rated their confidence immediately after a simulation with instructor feedback.",
+    "MH  - *Education, Medical/methods", "AID - 10.1000/example-review [doi]",
   ].join("\n");
-  const bib = [
-    "@article{demo, title={Teaching with cases}, author={Ortiz, Ana}, year={2024}, journal={Teaching Review}, keywords={Case studies}, citations={3}}",
-    "@article{copy, title={Clinical skills training and feedback}, doi={10.1000/example-review}, author={Lee, May}, year={2023}, journal={Education Quarterly}, abstract={Learners received feedback after simulation.}}",
+  const scopus = [
+    "Title,Authors,Year,Source title,Author Keywords,Abstract,DOI,Document Type",
+    '"Peer learning in simulation","Patel, Dev; Lee, May",2024,Education Quarterly,Simulation,Residents completed a skills assessment four weeks after peer practice in simulation.,,Article',
+    '"Clinical skills training and feedback","Lee, May",2023,Education Quarterly,Simulation; Feedback,Medical students rated their confidence right after instructor feedback.,10.1000/example-review,Article',
   ].join("\n");
-  return [new File([ris], "synthetic.ris"), new File([bib], "synthetic.bib")];
+  const wos = [
+    "PT J", "TI Teaching with cases", "AF Ortiz, Ana", "PY 2024", "SO Teaching Review",
+    "DE Case studies; Feedback", "ID Education, Medical", "DT Article", "TC 3",
+    "AB Tutors described the feedback they provided to medical students during case discussions.", "ER", "EF",
+  ].join("\n");
+  return [new File([pubmed], "example.nbib"), new File([scopus], "example.csv"), new File([wos], "example.txt")];
 }
