@@ -86,6 +86,7 @@ export function resolveProject(project: ReviewProject): ReviewResult {
   })));
   const byId = indexBy(members, m => m.id);
   const owners = new Map<string, string>();
+  const pending = new Set<string>();
   const byDoi = new Map<string, Alternatives>();
   const byPmid = new Map<string, Alternatives>();
   const matches = matchReferences(members.map(m => m.record));
@@ -100,7 +101,6 @@ export function resolveProject(project: ReviewProject): ReviewResult {
     const original = groups.get(member.originalGroupId);
     const target = assignments.get(member.id)?.targetGroupId;
     const separated = target === member.id;
-    let pending = false;
     if (original) {
       const other = pmidMatch !== undefined && pmidMatch !== anchor ? members[pmidMatch].id : undefined;
       const doiGroups = doi ? byDoi.get(doi) : undefined;
@@ -111,11 +111,13 @@ export function resolveProject(project: ReviewProject): ReviewResult {
       const split = [doiGroups, pmidGroups].some(match =>
         match && (match.batchId < member.batchId || !retainedMatch));
       const reason = other ? "bridge" : split ? "split" : mismatch ? "mismatch" : null;
+      // An indirect match through an unresolved alias has no independent
+      // identifier in common with the retained record. Revisit it on replay.
+      if (!target && (reason || !retainedMatch)) pending.add(member.id);
       if (target && !separated) {
         decision(reason && (target === original.id || target === other ||
           doiGroups?.seen.has(target) || pmidGroups?.seen.has(target)));
       } else if (reason && !target) {
-        pending = true;
         conflicts.push(conflict(member, reason, other, doiGroups, pmidGroups));
       }
     } else {
@@ -134,7 +136,7 @@ export function resolveProject(project: ReviewProject): ReviewResult {
       decision(group);
       group.members.push(member);
       // An unresolved copy must not supply the evidence for its own comparison.
-      if (!pending) {
+      if (!pending.has(member.id)) {
         if (doiMatch === undefined || members[doiMatch].id === id) group.record.doi ??= doi;
         if (pmidMatch === undefined || members[pmidMatch].id === id) group.record.pmid ??= pmid;
       }
@@ -153,6 +155,7 @@ export function resolveProject(project: ReviewProject): ReviewResult {
     const group = groups.get(id);
     const preferred = byId.get(choice.preferredId);
     decision(group && preferred && owners.get(preferred.id) === id);
+    if (pending.has(preferred.id)) continue;
     group.preferredId = preferred.id;
     group.record = { ...preferred.record, doi: group.record.doi, pmid: group.record.pmid };
   }
@@ -189,8 +192,9 @@ export function decideReview(project: ReviewProject, action: ReviewAction): Revi
   if (action.type === "assign") assignments.push({ recordId, targetGroupId: to });
   const exclusions = project.exclusions.filter(e => e.groupId !== recordId);
   if (separate && source) exclusions.push({ ...source, groupId: recordId });
+  const resetPreference = action.type === "undo" || from !== to;
   const choices = project.choices.filter(c => c.groupId !== recordId &&
-    !(from !== to && c.preferredId === recordId));
+    !(resetPreference && c.preferredId === recordId));
   const next = { ...project, assignments, exclusions, choices };
   resolveProject(next);
   return next;

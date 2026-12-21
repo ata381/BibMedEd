@@ -174,7 +174,7 @@ export function DuplicateReview({ project, view, onChange }: ReviewProps) {
           {open ? "Hide matches" : "Review matches"}
         </Button>
       </div>
-      {view.conflicts.length > 0 && !open && <p className="mt-2 text-sm text-on-surface-muted">Resolve the conflicting identifiers before analyzing or exporting. You can download your project at any time.</p>}
+      {view.conflicts.length > 0 && <p id="review-required" className="mt-2 text-sm text-on-surface-muted">Resolve the conflicting identifiers before analyzing or exporting. You can download your project at any time.</p>}
       <div id={panelId} hidden={!open}>
         {open && (
           <div className="mt-4 rule-t pt-4 space-y-4">

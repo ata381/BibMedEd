@@ -86,6 +86,30 @@ test("a bridge never joins established papers or transfers their conflicting ide
   expect(decideReview(chosen, { type: "undo", recordId: "1.3", confirmReconcile: true })).toEqual(initial);
 });
 
+test("undoing a match to the original group also resets the preferred copy", () => {
+  const initial = append(emptyProject(), [row("A", { doi }), row("B", { pmid: "1" }), row("C", { doi, pmid: "1" })]);
+  const matched = decideReview(initial, { type: "assign", recordId: "1.3", targetGroupId: "1.1" });
+  const chosen = decideReview(matched, { type: "prefer", groupId: "1.1", preferredId: "1.3" });
+  expect(resolveProject(chosen).groups[0].record.title).toBe("C");
+  const undone = decideReview(chosen, { type: "undo", recordId: "1.3" });
+  expect(undone).toEqual(initial);
+  expect(resolveProject(undone).groups[0].preferredId).toBe("1.1");
+});
+
+test("a split suspends a pending preference until the copy is confirmed", () => {
+  const initial = append(emptyProject(), [row("A", { doi }), row("B", { doi, pmid: "1" }), row("C", { pmid: "1" })]);
+  const chosen = decideReview(initial, { type: "prefer", groupId: "1.1", preferredId: "1.3" });
+  const separated = split(chosen, "1.2");
+  const view = resolveProject(separated);
+  expect(view.conflicts[0].member.id).toBe("1.3");
+  expect(separated.choices).toEqual(chosen.choices);
+  expect(view.groups[0]).toMatchObject({ preferredId: "1.1", record: { title: "A", pmid: null } });
+  const kept = decideReview(separated, { type: "assign", recordId: "1.3", targetGroupId: "1.1" });
+  expect(resolveProject(kept).groups[0]).toMatchObject({ preferredId: "1.3", record: { title: "C", pmid: "1" } });
+  const moved = decideReview(separated, { type: "assign", recordId: "1.3", targetGroupId: "1.2" });
+  expect(moved.choices).toEqual([]);
+});
+
 test("incompatible aliases remain visible, including later indirect matches", () => {
   const initial = append(emptyProject(), [
     row("A", { doi, pmid: "1" }), row("Conflicting", { doi, pmid: "2" }), row("Indirect", { pmid: "2" }),
@@ -134,6 +158,21 @@ for (const { field, shared, kept, moved } of [
   { field: "PMID", shared: { doi }, kept: { pmid: "1" }, moved: { pmid: "2" } },
   { field: "DOI", shared: { pmid: "1" }, kept: { doi }, moved: { doi: "10.1234/second" } },
 ]) {
+  test(`an unresolved copy's ${field} cannot backfill a candidate through a later copy`, () => {
+    const papers = [row("A", shared), row("B", { ...shared, ...kept })];
+    const separated = split(append(emptyProject(), papers), "1.2");
+    const pending = append(separated, [row("C", { ...shared, ...moved }), row("D", moved)]);
+    const view = resolveProject(pending);
+    expect(view.conflicts[0].member.id).toBe("2.1");
+    expect(view.groups.map(g => g.record)).toEqual(papers);
+    const keptByA = decideReview(pending, { type: "assign", recordId: "2.1", targetGroupId: "1.1" });
+    expect(resolveProject(keptByA).groups[0].record).toEqual({ ...papers[0], ...moved });
+    const keptByB = decideReview(pending, { type: "assign", recordId: "2.1", targetGroupId: "1.2" });
+    const result = resolveProject(keptByB);
+    expect(result.conflicts[0].member.id).toBe("2.2");
+    expect(result.groups.map(g => g.record)).toEqual(papers);
+  });
+
   test(`reopening preserves a moved copy's conflicting ${field} as evidence for later matches`, async () => {
     const papers = [row("A", shared), row("B", { ...shared, ...kept })];
     const separated = split(append(emptyProject(), papers), "1.2");
