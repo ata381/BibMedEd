@@ -2,15 +2,7 @@ import { useMemo } from "react";
 import { Button, Card, Stat, StatRow } from "@/components/ui";
 import { analyzeReferences, referencesCsv, referencesReport, type Frequency, type ReportMetadata } from "@/lib/local-analysis";
 import type { ReferenceRecord } from "@/lib/references";
-
-function download(name: string, type: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: type + ";charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+import { download } from "./download";
 
 interface AnalysisProps {
   records: ReferenceRecord[];

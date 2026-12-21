@@ -1,26 +1,30 @@
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui";
-import type { ReferenceRecord } from "@/lib/references";
+import type { ReviewGroup } from "@/lib/review-project";
 
 const PAGE_SIZE = 10;
 
 interface ListProps {
-  records: ReferenceRecord[];
-  excluded: Set<number>;
-  onToggle: (index: number) => void;
+  groups: ReviewGroup[];
+  excluded: Map<string, string>;
+  latestBatch: number;
+  onToggle: (id: string) => void;
 }
 
-export function ReferenceList({ records, excluded, onToggle }: ListProps) {
+export function ReferenceList({ groups, excluded, latestBatch, onToggle }: ListProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
-  const search = useMemo(() => records.map((r) =>
+  const search = useMemo(() => groups.map(({ record: r }) =>
     [r.title, r.journal, r.year, r.doi, r.pmid, ...r.authors, ...r.keywords, r.abstract].join(" ").toLowerCase()
-  ), [records]);
+  ), [groups]);
   const term = query.trim().toLowerCase();
-  const matches = records.map((record, i) => ({ record, i })).filter(({ i }) =>
-    (filter === "all" || excluded.has(i) === (filter === "excluded")) && search[i].includes(term)
-  );
+  const matches = groups.filter(({ id, batchId }, i) => {
+    if (filter === "new" && batchId !== latestBatch) return false;
+    if (filter === "included" && excluded.has(id)) return false;
+    if (filter === "excluded" && !excluded.has(id)) return false;
+    return search[i].includes(term);
+  });
   const last = Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1);
   const start = Math.min(page, last) * PAGE_SIZE;
 
@@ -28,9 +32,9 @@ export function ReferenceList({ records, excluded, onToggle }: ListProps) {
     <section aria-labelledby="records-heading" className="rule-t pt-6">
       <div className="flex flex-wrap justify-between items-baseline gap-2">
         <h2 className="text-2xl" id="records-heading">References</h2>
-        <p role="status" className="text-primary font-semibold">{records.length - excluded.size} in analysis · {excluded.size} excluded</p>
+        <p role="status" className="text-primary font-semibold">{groups.length - excluded.size} in analysis · {excluded.size} excluded</p>
       </div>
-      <p className="mt-1 mb-4 text-sm text-on-surface-muted">Filters only change this list. Exclude a record to leave it out of the analysis and downloads.</p>
+      <p className="mt-1 mb-4 text-sm text-on-surface-muted">Filters only change this list. Excluded records stay in your project file and leave the analysis and reference exports.</p>
       <div className="grid gap-3 lg:grid-cols-[1fr_12rem]">
         <input
           className="field" type="search" aria-label="Search references" placeholder="Search title, author, abstract, year or identifier"
@@ -38,6 +42,7 @@ export function ReferenceList({ records, excluded, onToggle }: ListProps) {
         />
         <select className="field" aria-label="Show references" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(0); }}>
           <option value="all">All references</option>
+          <option value="new">New papers · latest batch</option>
           <option value="included">In analysis</option>
           <option value="excluded">Excluded</option>
         </select>
@@ -50,10 +55,10 @@ export function ReferenceList({ records, excluded, onToggle }: ListProps) {
         </div>}
       </div>
       <ol start={start + 1} className="mt-3 rule-t">
-        {matches.slice(start, start + PAGE_SIZE).map(({ record: r, i }) => (
-          <li key={i} className="rule-b flex flex-col lg:flex-row items-start gap-3 py-5">
+        {matches.slice(start, start + PAGE_SIZE).map(({ record: r, id }) => (
+          <li key={id} className="rule-b flex flex-col lg:flex-row items-start gap-3 py-5">
             <div className="min-w-0 flex-1 space-y-1 text-sm text-on-surface-muted [overflow-wrap:anywhere]">
-              <p className="eyebrow">{excluded.has(i) && "Excluded · "}{r.format === "ris" ? "RIS" : "BibTeX"} · {r.year ?? "Undated"}{r.journal && ` · ${r.journal}`}</p>
+              <p className="eyebrow">{excluded.has(id) && "Excluded · "}{r.format === "ris" ? "RIS" : "BibTeX"} · {r.year ?? "Undated"}{r.journal && ` · ${r.journal}`}</p>
               <h3 className="text-xl leading-snug text-on-surface">{r.title}</h3>
               {!!r.authors.length && <p>{r.authors.join(" · ")}</p>}
               {(r.doi || r.pmid) && <p>{[r.doi && `DOI ${r.doi}`, r.pmid && `PMID ${r.pmid}`].filter(Boolean).join(" · ")}</p>}
@@ -65,8 +70,8 @@ export function ReferenceList({ records, excluded, onToggle }: ListProps) {
                 </details>
               )}
             </div>
-            <Button size="sm" variant={excluded.has(i) ? "secondary" : "outline"} onClick={() => onToggle(i)}>
-              {excluded.has(i) ? "Restore" : "Exclude"}<span className="sr-only"> {r.title}</span>
+            <Button size="sm" variant={excluded.has(id) ? "secondary" : "outline"} onClick={() => onToggle(id)}>
+              {excluded.has(id) ? "Restore" : "Exclude"}<span className="sr-only"> {r.title}</span>
             </Button>
           </li>
         ))}

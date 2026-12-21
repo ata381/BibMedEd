@@ -183,12 +183,12 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
   }
 }
 
-function normalizeDoi(value?: string | null) {
+export function normalizeDoi(value?: string | null) {
   const doi = value?.trim().toLowerCase().replace(/^doi:\s*/, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//, "");
   return doi && doi.length <= 255 && /^10\.\d{4,9}\/\S+$/.test(doi) ? doi : null;
 }
 
-function normalizePmid(value?: string | null) {
+export function normalizePmid(value?: string | null) {
   const pmid = value?.trim().replace(/^pmid:\s*/i, "");
   return pmid && /^\d{1,10}$/.test(pmid) && Number(pmid) > 0 ? String(Number(pmid)) : null;
 }
@@ -251,21 +251,32 @@ export function parseReferences(text: string, format: ReferenceRecord["format"])
   return { records, skipped, warnings: [...warnings] };
 }
 
-export function deduplicateReferences(records: ReferenceRecord[]): ReferenceRecord[] {
-  const unique: ReferenceRecord[] = [];
-  const byDoi = new Map<string, ReferenceRecord>();
-  const byPmid = new Map<string, ReferenceRecord>();
-  for (const record of records) {
+// Preserve the two independent matches. A bridge between existing papers
+// must never combine them or transfer one paper's identifier to the other.
+export function matchReferences(records: ReferenceRecord[]) {
+  const byDoi = new Map<string, number>();
+  const byPmid = new Map<string, number>();
+  return records.map((record, index) => {
     const doi = normalizeDoi(record.doi);
     const pmid = normalizePmid(record.pmid);
     const doiMatch = doi ? byDoi.get(doi) : undefined;
     const pmidMatch = pmid ? byPmid.get(pmid) : undefined;
-    const retained = doiMatch ?? pmidMatch ?? { ...record, doi, pmid };
-    if (!doiMatch && !pmidMatch) unique.push(retained);
-    if (!doiMatch) retained.doi ??= doi;
-    if (!pmidMatch) retained.pmid ??= pmid;
-    if (doi && !doiMatch) byDoi.set(doi, retained);
-    if (pmid && !pmidMatch) byPmid.set(pmid, retained);
-  }
-  return unique;
+    const anchor = doiMatch ?? pmidMatch ?? index;
+    if (doi && doiMatch === undefined) byDoi.set(doi, anchor);
+    if (pmid && pmidMatch === undefined) byPmid.set(pmid, anchor);
+    return { anchor, doi, pmid, doiMatch, pmidMatch };
+  });
+}
+
+export function deduplicateReferences(records: ReferenceRecord[]): ReferenceRecord[] {
+  const unique = new Map<number, ReferenceRecord>();
+  matchReferences(records).forEach(({ anchor, doi, pmid, doiMatch, pmidMatch }, index) => {
+    const retained = unique.get(anchor);
+    if (!retained) unique.set(anchor, { ...records[index], doi, pmid });
+    else {
+      if (doiMatch === undefined) retained.doi ??= doi;
+      if (pmidMatch === undefined) retained.pmid ??= pmid;
+    }
+  });
+  return [...unique.values()];
 }

@@ -93,7 +93,7 @@ test("the Pages import analyzes and downloads local references without a backend
     buffer: Buffer.from(`TY  - JOUR\nTI  - ${title}\nAU  - ${author}\nPY  - 2024\nER  -\n`),
   });
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Save as project/i })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Create server project/i })).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze in browser" }).click();
   await expect(page.getByRole("heading", { name: "Reference analysis" })).toBeVisible();
 
@@ -108,4 +108,61 @@ test("the Pages import analyzes and downloads local references without a backend
     expect(content).toContain(author);
   }
   expect(unexpected).toEqual([]);
+});
+
+test("a portable review resumes offline in a fresh browser context", async ({ browser, page, baseURL }) => {
+  if (!baseURL) throw new Error("Set PLAYWRIGHT_BASE_URL to the static demo URL.");
+  const second = await browser.newPage({ viewport: page.viewportSize() });
+  const unexpected: string[] = [];
+  const origin = new URL(baseURL).origin;
+  const review = "PrivateJournal841";
+  const file = (text: string) => ({ name: "private321.ris", mimeType: "text/plain", buffer: Buffer.from(text) });
+  const first = file("TY  - JOUR\nTI  - PriorPaper148\nDO  - 10.1234/abc\nER  -\nTY  - JOUR\nTI  - " + review + "\nER  -");
+  try {
+    for (const tab of [page, second]) {
+      tab.on("request", r => {
+        const url = new URL(r.url());
+        const payload = decodeURIComponent(url.href) + JSON.stringify(r.headers()) + (r.postData() ?? "");
+        if (url.origin !== origin || !["GET", "HEAD"].includes(r.method()) || url.pathname.includes("/api/") ||
+            [review, first.name, "PriorPaper148", "resume677", "LaterPaper562"].some(s => payload.includes(s))) {
+          unexpected.push(r.method() + " " + url.pathname);
+        }
+      });
+      await tab.goto(new URL("import/", baseURL).href);
+      const chooser = tab.waitForEvent("filechooser");
+      await tab.getByRole("button", { name: tab === page ? "Choose files" : "Open project" }).click();
+      await chooser;
+      await tab.context().setOffline(true);
+    }
+    await page.getByLabel("Reference files", { exact: true }).setInputFiles(first);
+    await page.getByRole("button", { name: "Exclude PriorPaper148" }).click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Download project" }).click(),
+    ]);
+    expect(download.url()).toMatch(/^blob:/);
+    const buffer = await readFile(await download.path());
+    await second.getByLabel("Project file", { exact: true }).setInputFiles({
+      name: "resume677.bibmeded", mimeType: "application/json", buffer,
+    });
+    await expect(second.getByText("1 in analysis · 1 excluded")).toBeVisible();
+    await second.getByLabel("Reference files", { exact: true }).setInputFiles(file(
+      "TY  - JOUR\nTI  - Copy\nDO  - 10.1234/ABC\nER  -\nTY  - JOUR\nTI  - LaterPaper562\nER  -"
+    ));
+    await expect(second.getByText("2 in analysis · 1 excluded")).toBeVisible();
+    await expect(second.getByRole("button", { name: "Restore PriorPaper148" })).toBeVisible();
+    await second.getByLabel("Show references").selectOption("new");
+    await expect(second.getByRole("heading", { name: "LaterPaper562" })).toBeVisible();
+    await expect(second.getByRole("heading", { name: review })).toHaveCount(0);
+    await second.getByRole("button", { name: "Analyze in browser" }).click();
+    const [csv] = await Promise.all([
+      second.waitForEvent("download"), second.getByRole("button", { name: "Download CSV" }).click(),
+    ]);
+    const saved = await readFile(await csv.path(), "utf8");
+    expect(saved).toContain(review);
+    expect(saved).toContain("LaterPaper562");
+    expect(saved).not.toContain("PriorPaper148");
+    expect(unexpected).toEqual([]);
+  } finally {
+    await second.close();
+  }
 });
