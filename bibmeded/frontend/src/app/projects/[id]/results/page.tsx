@@ -352,6 +352,7 @@ const SOURCE_NAMES: Record<string, string> = {
   pubmed: "PubMed", openalex: "OpenAlex", crossref: "Crossref", europepmc: "Europe PMC",
   lens: "Lens.org", semanticscholar: "Semantic Scholar", sample: "Synthetic sample",
   ris: "RIS import", bibtex: "BibTeX import",
+  pubmed_nbib: "PubMed import", scopus_csv: "Scopus import", wos_txt: "Web of Science import",
 };
 
 function PublicationRow({

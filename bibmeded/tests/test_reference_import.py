@@ -85,6 +85,94 @@ def test_import_mixed_collection_and_report_provenance(client):
     assert len(analyses["keywords"]["top_keywords"]) == 2
 
 
+def test_database_exports_keep_file_provenance_after_deduplication(client):
+    path = _create(client, [
+        {**PAPER, "format": "pubmed", "authors": ["Clinical Skills Group"],
+         "type": "Randomized Controlled Trial", "citations": None},
+        {"format": "scopus", "title": "Duplicate", "doi": "10.1234/ab", "pmid": "42", "citations": 20},
+        {"format": "wos", "title": "Second copy", "pmid": "42"},
+        {"format": "scopus", "title": "Conference", "type": "Conference Paper", "citations": 0,
+         "authors": ["Jones J."]},
+        {"format": "wos", "title": "Tutorial", "type": "Book Chapter; Early Access", "citations": 3,
+         "authors": ["Medical Education Network"]},
+    ])
+    flow = client.get(path + "/export/prisma/counts").json()
+    assert (flow["identified"], flow["duplicates"], flow["included"]) == (5, 2, 3)
+    query = client.get(path + "/search/latest").json()
+    assert query["database"] == "import" and not query["query_string"]
+    svg = client.get(path + "/export/prisma").text
+    log = client.get(path + "/export/methodology").text
+    appendix = client.get(path + "/export/checklist?guideline=prisma-s").text
+    checklist = client.get(path + "/export/checklist").text
+    for label, count in (("PubMed", 1), ("Scopus", 2), ("Web of Science", 2)):
+        assert f"{label} import: {count}" in svg
+        assert f"Imported parsed {label} references. No database search was run." in log
+        assert f"{label} import" in checklist
+        assert f"{label} import\nParsed references: {count}" in appendix
+    assert "Searched at" not in log and "Search date:" not in appendix
+    assert "The source label identifies the file format." in appendix
+
+    data = client.get(path + "/export/json").json()
+    by_source = {pub["source_database"]: pub for pub in data["publications"]}
+    assert {key: p["citation_count"] for key, p in by_source.items()} == {
+        "pubmed_nbib": None, "scopus_csv": 0, "wos_txt": 3,
+    }
+    assert by_source["pubmed_nbib"]["external_ids"] == {"doi": "10.1234/ab", "pmid": "42"}
+    assert by_source["wos_txt"]["publication_type"] == "Book Chapter; Early Access"
+    ris = client.get(path + "/export/ris").text
+    assert "UR  - https://pubmed.ncbi.nlm.nih.gov/42/" in ris
+    assert "TY  - JOUR" in ris and "TY  - CPAPER" in ris and "TY  - CHAP" in ris
+    assert ris.count("Times cited:") == 2 and "Times cited: 0" in ris
+    bib = client.get(path + "/export/bibtex").text
+    assert "@article{" in bib and "@inproceedings{" in bib and "@incollection{" in bib
+    assert "keywords = {" in bib and "pmid = {42}" in bib
+    assert bib.count("citations = {") == 2 and "citations = {0}" in bib
+    wos = client.get(path + "/export/wos").text
+    assert "PM 42\n" in wos and "TC 0\n" in wos
+    assert all(f"AF {name}\n" in wos for name in ("Clinical Skills Group", "Jones J.", "Medical Education Network"))
+
+
+def test_indexed_keywords_remain_distinct_from_author_keywords_and_mesh(client, db):
+    term = "Clinical Education"
+    records = [
+        {"format": kind, "title": kind, "keywords": [term, term, term], "indexedKeywords": [1, 2]}
+        for kind in ("pubmed", "scopus", "wos")
+    ]
+    path = _create(client, records)
+    project_id = int(path.rsplit("/", 1)[1])
+    by_title = {p.title: {k.type for k in p.keywords}
+                for p in db.query(Publication).filter_by(project_id=project_id)}
+    assert by_title == {
+        "pubmed": {KeywordType.author_keyword, KeywordType.mesh_term},
+        "scopus": {KeywordType.author_keyword, KeywordType.index_keyword},
+        "wos": {KeywordType.author_keyword, KeywordType.index_keyword},
+    }
+    _create(client, records)
+    assert db.query(Keyword).filter_by(term=term).count() == 3
+    wos = client.get(path + "/export/wos").text
+    assert wos.count(f"DE {term}\n") == 3
+    assert wos.count(f"ID {term}\n") == 3
+    top = client.post(path + "/analysis/keywords").json()["results"]["top_keywords"]
+    assert top == [{"term": term, "count": 3}]
+
+
+def test_pubmed_keywords_with_embedded_separators_in_bibtex(client):
+    path = _create(client, [{"format": "pubmed", "title": "Learning",
+                             "keywords": ["Education, Medical", "Skills; feedback", "teaching"],
+                             "indexedKeywords": [0]}])
+    bib = client.get(path + "/export/bibtex").text
+    assert "{Education, Medical}" in bib and "{Skills; feedback}" in bib
+    wos = client.get(path + "/export/wos").text
+    assert "ID Education, Medical\n" in wos and "DE Education, Medical" not in wos
+
+
+def test_import_unknown_document_type_preserved_and_exported_as_generic(client):
+    path = _create(client, [{"format": "scopus", "title": "A", "type": "Unrecognized"}])
+    assert client.get(path + "/publications").json()["items"][0]["publication_type"] == "Unrecognized"
+    assert "TY  - GEN" in client.get(path + "/export/ris").text
+    assert "@misc{" in client.get(path + "/export/bibtex").text
+
+
 def test_import_project_isolation_batches_and_ambiguous_identifiers(client, db):
     other = Author(name=PAPER["authors"][0], name_normalized="öz ali", orcid="other")
     db.add(other)
@@ -136,6 +224,10 @@ def test_import_reuses_conflicting_keywords_without_overwriting_other_types(clie
 
 
 @pytest.mark.parametrize("override", [
+    {"format": "ris", "indexedKeywords": [0]}, {"format": "bibtex", "indexedKeywords": [0]},
+    {"format": "pubmed", "indexedKeywords": [-1]}, {"format": "wos", "indexedKeywords": [2]},
+    {"format": "scopus", "indexedKeywords": [True]}, {"format": "pubmed", "indexedKeywords": [0, 0]},
+    {"format": "scopus", "indexedKeywords": [1, 0]}, {"format": "wos", "indexedKeywords": ["1"]},
     {"format": "csv"}, {"title": " "}, {"authors": ["a" * 256]}, {"keywords": ["bad\x00term"]},
     {"year": 1}, {"year": 2020.5}, {"pmid": "0"}, {"doi": "example"}, {"journal": "j" * 501},
     {"type": "t" * 101}, {"citations": -2}, {"citations": True}, {"extra": "unsupported"},

@@ -13,6 +13,7 @@ publication_keywords = Table(
 class KeywordType(str, enum.Enum):
     author_keyword = "author_keyword"
     mesh_term = "mesh_term"
+    index_keyword = "index_keyword"
 
 
 class Keyword(Base):

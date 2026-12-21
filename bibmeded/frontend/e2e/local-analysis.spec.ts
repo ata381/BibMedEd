@@ -11,6 +11,13 @@ function reference(fields: Partial<ReferenceRecord> = {}): ReferenceRecord {
 
 const metadata = { imported: 2, skipped: 3, duplicates: 4, excluded: 1, sources: ["library.ris"] };
 
+test("the report distinguishes singular, plural and zero duplicate decisions", () => {
+  expect(referencesReport([], { ...metadata, preferred: 1, separated: 1, assigned: 1 }))
+    .toContain("1 preferred copy, 1 copy kept separate and 1 confirmed match.");
+  expect(referencesReport([], { ...metadata, separated: 2, assigned: 3 }))
+    .toContain("0 preferred copies, 2 copies kept separate and 3 confirmed matches.");
+});
+
 test("counts each label once per record and orders years independently of file order", () => {
   const values = [
     reference({ year: 2022, authors: [" Lee   A ", "Lee A", "Jones"], journal: "J. Education", keywords: ["AI", "ai"] }),

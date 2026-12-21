@@ -4,6 +4,7 @@ import { analyzeReferences, referencesCsv, referencesReport, type Frequency, typ
 import type { ReferenceRecord } from "@/lib/references";
 import { download } from "./download";
 import { ReferenceDownloads } from "./reference-downloads";
+import { SharedTopics } from "./shared-topics";
 
 interface AnalysisProps {
   records: ReferenceRecord[];
@@ -30,6 +31,7 @@ export function BrowserAnalysis({ records, metadata, onBack }: AnalysisProps) {
         <Stat label="Author names" value={report.authors.length} note={`${missing.authors} without authors`} />
         <Stat label="Citations" value={citations.total ?? "—"} note={`Counts supplied for ${citations.known} of ${records.length}`} className="[overflow-wrap:anywhere]" />
       </StatRow>
+      <SharedTopics records={records} keywords={report.keywords} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Chart title="Publications by year" rows={years} missing={missing.year} />
         <Chart title="Top journals" rows={report.journals.slice(0, 10)} missing={missing.journal} />

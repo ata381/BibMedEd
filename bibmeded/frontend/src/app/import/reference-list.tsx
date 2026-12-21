@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import type { ReviewGroup } from "@/lib/review-project";
+import { formatNames } from "@/lib/references";
 import { MAX_REASON } from "@/lib/project-types";
 
 const PAGE_SIZE = 10;
@@ -51,7 +52,7 @@ export function ReferenceList({ groups, excluded, latestBatch, onToggle, onReaso
       <p className="mt-1 mb-4 text-sm text-on-surface-muted">Filters only change this list. Excluded records stay in the project file. Analysis and reference exports include the remaining papers.</p>
       <div className="grid gap-3 lg:grid-cols-[1fr_12rem]">
         <input
-          className="field" type="search" aria-label="Search references" placeholder="Search title, author, abstract, year or identifier"
+          className="field" type="search" aria-label="Search references" placeholder="Search title, author, keyword, abstract, year or identifier"
           value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }}
         />
         <select ref={filterControl} className="field" aria-label="Show references" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(0); }}>
@@ -72,7 +73,7 @@ export function ReferenceList({ groups, excluded, latestBatch, onToggle, onReaso
         {matches.slice(start, start + PAGE_SIZE).map(({ record: r, id }, position) => (
           <li key={id} className="rule-b flex flex-col lg:flex-row items-start gap-3 py-5">
             <div className="min-w-0 w-full flex-1 space-y-1 text-sm text-on-surface-muted [overflow-wrap:anywhere]">
-              <p className="eyebrow">{excluded.has(id) && "Excluded · "}{r.format === "ris" ? "RIS" : "BibTeX"} · {r.year ?? "Undated"}{r.journal && ` · ${r.journal}`}</p>
+              <p className="eyebrow">{excluded.has(id) && "Excluded · "}{formatNames[r.format]} · {r.year ?? "Undated"}{r.journal && ` · ${r.journal}`}</p>
               <h3 className="text-xl leading-snug text-on-surface">{r.title}</h3>
               {!!r.authors.length && <p>{r.authors.join(" · ")}</p>}
               {(r.doi || r.pmid) && <p>{[r.doi && `DOI ${r.doi}`, r.pmid && `PMID ${r.pmid}`].filter(Boolean).join(" · ")}</p>}

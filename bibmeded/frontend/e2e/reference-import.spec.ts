@@ -124,6 +124,79 @@ test("the built-in example keeps synthetic records separate from personal files"
   await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
   await page.getByRole("button", { name: "Analyze in browser" }).click();
   await expect(page.getByText("Counts supplied for 1 of 3")).toBeVisible();
+  const topics = page.getByRole("region", { name: "Shared topics" });
+  await topics.getByLabel("Compare papers by topic").selectOption("Simulation");
+  await expect(topics.getByRole("article")).toHaveCount(2);
+  await expect(topics).toContainText("Medical students rated their confidence");
+  await expect(topics).toContainText("Residents completed a skills assessment");
+  await expect(topics).not.toContainText("Teaching with cases");
+  await topics.getByLabel("Compare papers by topic").selectOption("Feedback");
+  await expect(topics).toContainText("Teaching with cases");
+  await expect(topics).not.toContainText("Residents completed a skills assessment");
+  await topics.getByLabel("Compare papers by topic").selectOption("Education, Medical");
+  await expect(topics).toContainText("MeSH descriptor");
+  await expect(topics).toContainText("Keywords Plus");
+  await checkLayout(page);
+});
+
+test("medical database exports retain their provenance through matching, reopening and analysis", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/import");
+  const picker = page.getByLabel("Reference files", { exact: true });
+  await expect(picker).toHaveAttribute("accept", /\.nbib,\.csv,\.txt/);
+  await picker.setInputFiles(file("other.csv", "Title,Year\nTraining,2020"));
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Scopus CSV");
+  await picker.setInputFiles(file("notes.txt", "Notes about feedback"));
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Plain Text File");
+  await picker.setInputFiles([
+    file("pub.NBIB", "PMID- 98765\nTI  - Medical simulation\nMH  - *Clinical Competence/education\nAID - 10.1000/a [doi]\n"),
+    file("cross.CSV", 'Title,Source title,Cited by,DOI,Author Keywords\nClinical simulation,MedEd,0,10.1000/A,Clinical competence'),
+    file("records.TXT", "PT J\nTI Clerkships\nDE Clinical competence\nER\nPT J\nTI Surgical training\nDE Clinical competence\nER\nEF"),
+  ]);
+  await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  await page.getByRole("button", { name: "Review matches" }).click();
+  const panel = page.getByRole("region", { name: "Duplicate review" });
+  await expect(panel).toContainText("PubMed · File 1");
+  await expect(panel).toContainText("Scopus · File 2");
+  await expect(panel).toContainText("Matched by DOI");
+  await panel.getByRole("button", { name: /Use this copy/ }).click();
+  await page.getByRole("button", { name: "Exclude Surgical training" }).click();
+  const [project] = await Promise.all([page.waitForEvent("download"), page.getByText("Download project", { exact: true }).click()]);
+  const buffer = await readFile(await project.path());
+  expect(JSON.parse(buffer.toString()).version).toBe(2);
+  await page.reload();
+  await page.getByLabel("Project file", { exact: true }).setInputFiles({ name: "study.bibmeded", mimeType: "application/json", buffer });
+  await expect(page.getByText("2 in analysis · 1 excluded")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await page.getByLabel("Compare papers by topic").selectOption("Clinical competence");
+  const papers = page.getByRole("region", { name: "Shared topics" });
+  await expect(papers).toContainText("Clinical simulation");
+  await expect(papers).toContainText("PMID 98765");
+  await expect(papers).toContainText("Web of Science");
+  await expect(papers).not.toContainText("Surgical training");
+  const [report] = await Promise.all([page.waitForEvent("download"), page.getByText("Download HTML report").click()]);
+  const html = await readFile(await report.path(), "utf8");
+  for (const source of ["pub.NBIB · PubMed", "cross.CSV · Scopus", "records.TXT · Web of Science"]) expect(html).toContain(source);
+  expect(html).toContain("1 preferred copy, 0 copies kept separate and 0 confirmed matches");
+});
+
+test("topic filtering covers low-frequency terms and paginates exact matches only", async ({ page }) => {
+  await installMockApi(page, { readOnly: true });
+  await page.goto("/import");
+  const terms = Array.from({ length: 60 }, (_, i) => "Term " + i).join("; ");
+  const records = Array.from({ length: 8 }, (_, i) =>
+    ["PT J", "TI Study " + i, "DE " + (i === 7 ? "Term 590" : terms), "ER"].join("\n"));
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(file("medical.txt", records.join("\n")));
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await page.getByLabel("Filter 60 shared topics").fill("term 59");
+  const topics = page.getByRole("region", { name: "Shared topics" });
+  await topics.getByLabel("Compare papers by topic").selectOption("Term 59");
+  await expect(topics.getByRole("article")).toHaveCount(6);
+  await topics.getByRole("button", { name: "Next papers" }).click();
+  await expect(topics.getByRole("article")).toHaveCount(1);
+  await expect(topics).toContainText("Study 6");
+  await expect(topics).not.toContainText("Study 7");
 });
 
 test("reopening is atomic and keeps screening local on a writable installation", async ({ page }) => {

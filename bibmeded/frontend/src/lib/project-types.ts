@@ -11,9 +11,11 @@ export type ProjectSource = {
   records: ReferenceRecord[];
 };
 
+export const PROJECT_VERSION = 2;
+
 export type ReviewProject = {
   kind: "bibmeded";
-  version: 1;
+  version: 1 | typeof PROJECT_VERSION;
   matchPolicy: "exact-v1";
   example: boolean;
   sources: ProjectSource[];
@@ -29,7 +31,7 @@ export const MAX_REASON = 300;
 
 export function emptyProject(): ReviewProject {
   return {
-    kind: "bibmeded", version: 1, matchPolicy: "exact-v1",
+    kind: "bibmeded", version: PROJECT_VERSION, matchPolicy: "exact-v1",
     example: false, sources: [], exclusions: [], choices: [], assignments: [],
   };
 }

@@ -110,6 +110,22 @@ test("the Pages import analyzes and downloads local references without a backend
   expect(unexpected).toEqual([]);
 });
 
+test("medical education papers connect through shared keywords offline", async ({ page, context }) => {
+  await page.goto("import/");
+  await page.getByRole("button", { name: "Choose files" }).waitFor();
+  await page.waitForLoadState("networkidle");
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Try an example" }).click();
+  await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  await expect(page.getByText(/example.nbib · PubMed/)).toBeVisible();
+  await expect(page.getByText(/example.csv · Scopus/)).toBeVisible();
+  await expect(page.getByText(/example.txt · Web of Science/)).toBeVisible();
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await page.getByLabel("Compare papers by topic").selectOption("Simulation");
+  await expect(page.getByRole("region", { name: "Shared topics" }).getByRole("article")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
+});
+
 test("a portable review resumes offline in a fresh browser context", async ({ browser, page, baseURL }) => {
   if (!baseURL) throw new Error("Set PLAYWRIGHT_BASE_URL to the static demo URL.");
   const second = await browser.newPage({ viewport: page.viewportSize() });

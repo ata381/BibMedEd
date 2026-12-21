@@ -1,7 +1,7 @@
 import {
-  MAX_ENTRIES, MAX_FILES, MAX_INPUT_BYTES, MAX_REASON, type ReviewProject,
+  MAX_ENTRIES, MAX_FILES, MAX_INPUT_BYTES, MAX_REASON, PROJECT_VERSION, type ReviewProject,
 } from "./project-types";
-import { normalizeDoi, normalizePmid, type ReferenceRecord } from "./references";
+import { formatNames, normalizeDoi, normalizePmid, type ReferenceRecord } from "./references";
 import { resolveProject } from "./review-project";
 
 // One control character may occupy six bytes in JSON. Allow space for the
@@ -28,7 +28,7 @@ function text(value: string, limit: number) {
 }
 
 function validateRecord(row: ReferenceRecord) {
-  shape(row, ["format", "title", "authors", "literalAuthors", "keywords", "year", "citations", "journal", "abstract", "type", "doi", "pmid"]);
+  shape(row, ["format", "title", "authors", "literalAuthors", "keywords", "indexedKeywords", "year", "citations", "journal", "abstract", "type", "doi", "pmid"]);
   check(text(row.title, 10000));
   check(row.year === null || integer(row.year, 9999, 1000));
   check(row.citations === null || integer(row.citations, 2147483647));
@@ -40,9 +40,16 @@ function validateRecord(row: ReferenceRecord) {
   for (const labels of [row.authors, row.keywords]) {
     check(Array.isArray(labels) && labels.length <= 500 && labels.every(label => text(label, 255)));
   }
+  if (row.indexedKeywords !== undefined) {
+    const indices = row.indexedKeywords;
+    check(row.format === "pubmed" || row.format === "scopus" || row.format === "wos");
+    check(Array.isArray(indices) && indices.length <= row.keywords.length);
+    check(indices.every((n, i) => integer(n, row.keywords.length - 1) && (i === 0 || n > indices[i - 1])));
+  }
   if (row.literalAuthors !== undefined) {
     const literals = row.literalAuthors;
-    check(row.format === "bibtex" && Array.isArray(literals) && literals.length <= row.authors.length);
+    check(row.format === "bibtex" || row.format === "pubmed" || row.format === "wos");
+    check(Array.isArray(literals) && literals.length <= row.authors.length);
     check(literals.every((n, i) => integer(n, row.authors.length - 1) && (i === 0 || n > literals[i - 1])));
   }
   const fields = [row.title, row.journal, row.abstract, row.type, row.doi, row.pmid, ...row.authors, ...row.keywords];
@@ -56,7 +63,7 @@ function validId(id: string) {
 function validate(project: ReviewProject) {
   shape(project, ["kind", "version", "matchPolicy", "example", "sources", "exclusions", "choices", "assignments"]);
   check(project.kind === "bibmeded" && typeof project.example === "boolean");
-  if (project.version !== 1 || project.matchPolicy !== "exact-v1") {
+  if ((project.version !== 1 && project.version !== PROJECT_VERSION) || project.matchPolicy !== "exact-v1") {
     throw new Error("Unsupported project version. Open it with a compatible version of BibMedEd.");
   }
   check(Array.isArray(project.sources) && project.sources.length > 0 && project.sources.length <= MAX_FILES);
@@ -68,7 +75,9 @@ function validate(project: ReviewProject) {
     shape(source, ["id", "batchId", "name", "size", "format", "skipped", "warnings", "records"]);
     check(source.id === index + 1 && integer(source.batchId, previousBatch + 1, Math.max(1, previousBatch)));
     previousBatch = source.batchId;
-    check(text(source.name, 1024) && (source.format === "ris" || source.format === "bibtex"));
+    check(text(source.name, 1024));
+    check(typeof source.format === "string" && Object.hasOwn(formatNames, source.format));
+    if (project.version === 1) check(source.format === "ris" || source.format === "bibtex");
     check(integer(source.size, MAX_INPUT_BYTES) && integer(source.skipped, MAX_ENTRIES));
     check(Array.isArray(source.warnings) && source.warnings.length <= 20 && source.warnings.every(w => text(w, 500)));
     check(Array.isArray(source.records));
@@ -124,5 +133,6 @@ export async function readProject(file: File): Promise<ReviewProject> {
     throw new Error(invalid);
   }
   validate(candidate);
+  candidate.version = PROJECT_VERSION;
   return candidate;
 }

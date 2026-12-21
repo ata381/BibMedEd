@@ -5,12 +5,25 @@ const risToBib = new Map([
   ["CPAPER", "inproceedings"], ["CONF", "proceedings"], ["RPRT", "techreport"], ["GEN", "misc"],
 ]);
 const bibToRis = new Map(Array.from(risToBib, ([ris, bib]) => [bib, ris]));
+const databaseTypes = new Map([
+  ["article", "JOUR"], ["journal article", "JOUR"], ["review", "JOUR"], ["systematic review", "JOUR"],
+  ["meta-analysis", "JOUR"], ["editorial", "JOUR"], ["editorial material", "JOUR"], ["letter", "JOUR"],
+  ["note", "JOUR"], ["short survey", "JOUR"], ["case reports", "JOUR"], ["clinical trial", "JOUR"],
+  ["randomized controlled trial", "JOUR"], ["comparative study", "JOUR"],
+  ["book", "BOOK"], ["chapter", "CHAP"], ["book chapter", "CHAP"], ["book section", "CHAP"],
+  ["proceedings paper", "CPAPER"], ["conference paper", "CPAPER"], ["conference review", "CONF"],
+  ["report", "RPRT"], ["technical report", "RPRT"],
+]);
 const pmidPattern = /^[1-9]\d{0,9}$/;
 
 function entryTypes(record: ReferenceRecord) {
   const type = record.type ?? "";
   if (record.format === "ris") {
     const ris = /^[a-zA-Z0-9]{2,8}$/.test(type) ? type.toUpperCase() : "GEN";
+    return { ris, bib: risToBib.get(ris) ?? "misc" };
+  }
+  if (record.format !== "bibtex") {
+    const ris = databaseTypes.get(type.split(";", 1)[0].trim().toLowerCase()) ?? "GEN";
     return { ris, bib: risToBib.get(ris) ?? "misc" };
   }
   const bib = /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(type) && !/^(comment|preamble|string)$/i.test(type)
@@ -96,7 +109,8 @@ export function referencesBibtex(records: ReferenceRecord[]): string {
     if (r.pmid && pmidPattern.test(r.pmid)) add("pmid", r.pmid);
     if (r.abstract) add("abstract", latex(r.abstract));
     if (r.citations !== null) add("citations", r.citations);
-    if (r.keywords.length) add("keywords", r.keywords.map(latex).join("; "));
+    if (r.keywords.length) add("keywords", r.keywords.map(term =>
+      /[,;]/.test(term) ? "{" + latex(term) + "}" : latex(term)).join("; "));
     return `@${bib}{${citeKey(r, nextSuffix)},\n  ${fields.join(",\n  ")}\n}\n`;
   }).join("\n");
 }

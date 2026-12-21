@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Badge, Button, Card, ConfirmDialog } from "@/components/ui";
 import type { ReviewProject } from "@/lib/project-types";
+import { formatNames } from "@/lib/references";
 import {
   decideReview, type resolveProject, type ReviewConflict, type ReviewGroup, type ReviewMember,
 } from "@/lib/review-project";
@@ -22,10 +23,10 @@ function CopyDetails({ member, label }: { member: ReviewMember; label: string })
   return (
     <div className="space-y-2 text-sm text-on-surface-muted [overflow-wrap:anywhere]">
       <Badge tone={label === "Preferred" ? "primary" : "neutral"}>{label}</Badge>
-      <p>File {member.sourceId} · {member.sourceName} · Entry {member.ordinal}</p>
+      <p><strong>{formatNames[record.format]}</strong> · File {member.sourceId} · {member.sourceName} · Entry {member.ordinal}</p>
       <h3 className="text-xl leading-snug text-on-surface">{record.title}</h3>
       <p>{record.authors.join(" · ") || "Authors unavailable"}</p>
-      <p>{record.journal || "Journal unavailable"} · {record.year ?? "Undated"} · {record.citations === null ? "Citations unknown" : `${record.citations} citations`}</p>
+      <p>{record.journal || "Journal unavailable"} · {record.year ?? "Undated"} · {record.citations === null ? "Citations unknown" : `${record.citations} ${record.citations === 1 ? "citation" : "citations"}`}</p>
       <p>DOI {record.doi ?? "—"} · PMID {record.pmid ?? "—"}</p>
       {record.keywords.length > 0 && <p>{record.keywords.join(" · ")}</p>}
       {record.abstract ? (
@@ -76,7 +77,7 @@ function ResolveConflict({ conflict, groups, status, change, separate }: {
                 <input type="radio" name={name} checked={target === id} onChange={() => setTarget(id)} className="mt-1 shrink-0 accent-primary" />
                 <span>
                   <strong className="block">Match with {title}</strong>
-                  File {copy.sourceId} · {copy.sourceName} · Entry {copy.ordinal} · {status(id)}
+                  {formatNames[copy.record.format]} · File {copy.sourceId} · {copy.sourceName} · Entry {copy.ordinal} · {status(id)}
                   <span className="block text-on-surface-muted">DOI {doi ?? "—"} · PMID {pmid ?? "—"}</span>
                 </span>
               </label>
