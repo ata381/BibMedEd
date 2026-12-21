@@ -40,12 +40,20 @@ export function papersWithKeyword(records: ReferenceRecord[], keyword: string) {
 }
 
 export function topicSource(record: ReferenceRecord, keyword: string) {
+  const labels = {
+    pubmed: ["Other term", "MeSH descriptor"],
+    scopus: ["Author keyword", "Index keyword"],
+    wos: ["Author keyword", "Keywords Plus"],
+  };
+  if (record.format === "ris" || record.format === "bibtex") return "Keyword";
+  const [regular, indexed] = labels[record.format];
   const key = normalizedLabel(keyword).toLowerCase();
-  const indexed = record.indexedKeywords?.some(i => normalizedLabel(record.keywords[i]).toLowerCase() === key);
-  if (record.format === "pubmed") return indexed ? "MeSH descriptor" : "Other term";
-  if (record.format === "scopus") return indexed ? "Index keyword" : "Author keyword";
-  if (record.format === "wos") return indexed ? "Keywords Plus" : "Author keyword";
-  return "Keyword";
+  const indices = new Set(record.indexedKeywords);
+  const origins = new Set<string>();
+  record.keywords.forEach((value, i) => {
+    if (normalizedLabel(value).toLowerCase() === key) origins.add(indices.has(i) ? indexed : regular);
+  });
+  return [...origins].join(" · ");
 }
 
 function frequencies(records: ReferenceRecord[], labels: (record: ReferenceRecord) => string[]) {

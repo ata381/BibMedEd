@@ -96,15 +96,16 @@ export function* scopusEntries(text: string, warn: Warn): Generator<Fields | nul
       warn("Some Scopus full author lists were incomplete. Abbreviated names were used instead.");
     }
     fields.set("AU", full.length >= short.length ? full : short);
-    // Keep an author's keyword when it also appears in the index.
-    const terms = new Set<string>();
+    const authorTerms = new Set<string>();
+    const indexTerms = new Set<string>();
     for (const column of ["author keywords", "index keywords", "indexed keywords"]) {
+      const terms = column === "author keywords" ? authorTerms : indexTerms;
       for (const [term] of read(column).matchAll(/[^;]+/g)) {
         const label = term.trim();
         if (!label || terms.has(label)) continue;
         terms.add(label);
         add(fields, column === "author keywords" ? "KW" : "indexTerm", label);
-        if (terms.size > 500) break;
+        if (authorTerms.size + indexTerms.size > 500) break;
       }
     }
     yield fields;

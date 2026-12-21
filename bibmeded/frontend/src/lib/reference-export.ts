@@ -86,6 +86,18 @@ function citeKey(record: ReferenceRecord, nextSuffix: Map<string, number>) {
   return key;
 }
 
+function bibtexAuthor(name: string, format: ReferenceRecord["format"], literal: boolean) {
+  const clean = singleLine(name);
+  if (literal || /(?:^| )and(?: |$)/i.test(clean)) return "{" + latex(clean) + "}";
+  if (format !== "ris" && format !== "bibtex" && !clean.includes(",")) {
+    // AU and legacy Scopus abbreviations list the surname before the initials.
+    // BibTeX treats the last token as the surname unless a comma separates them.
+    const parts = /^(.+?) ((?:\p{Lu}\.?-?){1,6})(?: (Jr\.?|Sr\.?|II|III|IV))?$/u.exec(clean);
+    if (parts) return latex([parts[1], parts[3], parts[2]].filter(Boolean).join(", "));
+  }
+  return latex(clean);
+}
+
 export function referencesBibtex(records: ReferenceRecord[]): string {
   const nextSuffix = new Map<string, number>();
   return records.map((r) => {
@@ -94,12 +106,8 @@ export function referencesBibtex(records: ReferenceRecord[]): string {
     const add = (name: string, value: string | number) => fields.push(`${name} = {${value}}`);
     add("title", latex(r.title));
     const literals = new Set(r.literalAuthors);
-    if (r.authors.length) add("author", r.authors.map((name, i) => {
-      const clean = singleLine(name);
-      // Only a literal name or an embedded author separator needs outer braces.
-      const literal = literals.has(i) || /(?:^| )and(?: |$)/i.test(clean);
-      return literal ? `{${latex(clean)}}` : latex(clean);
-    }).join(" and "));
+    if (r.authors.length) add("author", r.authors.map((name, i) =>
+      bibtexAuthor(name, r.format, literals.has(i))).join(" and "));
     if (r.journal) {
       const venue = ["inproceedings", "conference", "incollection"].includes(bib) ? "booktitle" : "journal";
       add(venue, latex(r.journal));

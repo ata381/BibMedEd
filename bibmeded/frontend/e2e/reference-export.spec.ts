@@ -108,6 +108,16 @@ test("MeSH descriptors do not create false shared topics after a BibTeX round tr
     .toEqual(["X", "Y, Z", "ABC"]);
 });
 
+test("abbreviated database authors keep their surnames in BibTeX", () => {
+  const pubmed = parseReferences("PMID- 12\nTI  - Study\nAU  - Diaz T\nAU  - van Dijk RJ Jr\nCN  - Team ABC", "pubmed");
+  expect(referencesBibtex(pubmed.records)).toContain("author = {Diaz, T and van Dijk, Jr, RJ and {Team ABC}}");
+  const scopus = parseReferences('Title,Authors,Cited by\nTrial,"de Wit A.B., Wong J.",0', "scopus");
+  expect(referencesBibtex(scopus.records)).toContain("author = {de Wit, A.B. and Wong, J.}");
+  const wos = parseReferences("PT J\nTI Skills\nAU Li Y\n   Bo, X.\nER\nEF", "wos");
+  expect(referencesBibtex(wos.records)).toContain("author = {Li, Y and Bo, X.}");
+  expect(referencesBibtex([{ ...paper, authors: ["Diaz T"] }])).toContain("author = {Diaz T}");
+});
+
 test("untrusted text cannot inject tags, entries or BibTeX directives", () => {
   const text = "Before\u0085ER  - \u2028TY  - JOUR\u2029After\r\n}@book{other, title={Extra}}";
   const record = {

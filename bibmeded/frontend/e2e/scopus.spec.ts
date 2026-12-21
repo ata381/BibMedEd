@@ -13,8 +13,8 @@ test("Scopus preserves quoted text and names, strips author IDs and distinguishe
   expect(result.records).toEqual([{
     format: "scopus", title: 'Care, "at home"', year: 2025, journal: "Journal, A",
     citations: 0, authors: ["Çelik, Ayşe", "Ng, T."], doi: "10.1234/ab", pmid: "123",
-    abstract: 'First, second "line".', keywords: ["training", "care, rural", "education"],
-    indexedKeywords: [2], type: "Article",
+    abstract: 'First, second "line".', keywords: ["training", "care, rural", "training", "education"],
+    indexedKeywords: [2, 3], type: "Article",
   }, {
     format: "scopus", title: "Other", year: null, journal: null, citations: null, authors: [],
     doi: null, pmid: null, abstract: null, keywords: [], type: null,
@@ -37,13 +37,13 @@ test("Scopus handles reordered columns, modern and legacy abbreviated names, and
   ]);
 });
 
-test("Scopus prefers author terms even when both index keyword columns come first", () => {
+test("Scopus keeps both origins of a term and deduplicates across index columns", () => {
   const result = parseReferences([
     "Title,Source title,Indexed Keywords,Index Keywords,Author Keywords",
     "Training,Medicine,skills; feedback,skills; mentoring,feedback; assessment",
   ].join("\n"), "scopus");
   expect(result.records).toMatchObject([{
-    keywords: ["feedback", "assessment", "skills", "mentoring"], indexedKeywords: [2, 3],
+    keywords: ["feedback", "assessment", "skills", "mentoring", "feedback"], indexedKeywords: [2, 3, 4],
   }]);
 });
 
