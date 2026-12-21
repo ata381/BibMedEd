@@ -21,6 +21,8 @@ Already have a collection in a reference manager? Export it as UTF-8 RIS or BibT
 
 **Resume a review.** On any device, load the [import page](https://ata381.github.io/BibMedEd/demo/import/) and choose **Open project**. Select one `.bibmeded` file. Choose **Add files** to append an updated search, then filter by **New papers** to see papers added in the latest batch. Previous decisions stay with their papers. The original import limits apply across batches. Download a new copy after editing.
 
+**Take your references back to a reference manager.** Choose **Export references** on the review or analysis screen, check the included count and download RIS or BibTeX. List filters leave that count unchanged. Both files include the chosen copies of included papers, with normalized fields only. Keep the original exports for page ranges, volume, issue, custom fields and original citation keys. BibTeX keys are regenerated, and commas in keywords can be interpreted as separators. Reimporting files can combine papers with shared identifiers again. Reopen the project file to preserve your decisions.
+
 **Privacy.** Browser analysis runs in memory. There is no automatic save or upload. Project files are unencrypted and can contain abstracts and excluded records. Check what you share. Keep your original exports and the database names, search dates and queries separately.
 
 **Server projects.** On a [writable self-hosted instance](deploy.md#quick-start), **Create server project** is available for a fresh import before screening. Confirming sends all valid parsed records to your configured API for deduplication and storage. Original files, filenames and local projects stay on your device.

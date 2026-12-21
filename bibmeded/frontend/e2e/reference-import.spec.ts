@@ -65,6 +65,12 @@ test("project creation needs explicit consent and sends parsed records without f
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Create server project" }).click();
   await page.getByLabel("Project name").fill("My review");
+  await page.getByRole("alertdialog").evaluate(dialog => {
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["@misc{p,title={Unconfirmed}}"], "extra.bib"));
+    dialog.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+  });
+  await expect(page.getByRole("alertdialog")).toContainText("all 3 parsed records");
   expect(posts).toHaveLength(0);
   await page.getByRole("button", { name: "Send and save" }).click();
   await expect(page).toHaveURL(/projects\/1\/results/);
@@ -73,6 +79,21 @@ test("project creation needs explicit consent and sends parsed records without f
   expect(JSON.parse(posts[0])).toMatchObject({
     name: "My review", records: [{ format: "ris" }, { format: "bibtex" }, { format: "bibtex" }],
   });
+});
+
+test("filtered screening keeps keyboard focus and the header fits a narrow tablet", async ({ page }) => {
+  await installMockApi(page);
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto("/import");
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  const filter = page.getByLabel("Show references");
+  await filter.selectOption("included");
+  await page.getByRole("button", { name: /Exclude Rural/ }).press("Enter");
+  const last = page.getByRole("button", { name: /Exclude Feedback/ });
+  await expect(last).toBeFocused();
+  await last.press("Enter");
+  await expect(filter).toBeFocused();
+  await checkLayout(page);
 });
 
 test("invalid batches leave the previous collection intact", async ({ page }) => {
@@ -123,6 +144,7 @@ test("reopening is atomic and keeps screening local on a writable installation",
   await page.getByRole("button", { name: "Review references" }).click();
   await page.getByRole("button", { name: /Exclude Feedback/ }).click();
   await expect(page.getByRole("button", { name: "Download project" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Export 0 references" })).toBeDisabled();
   await projects.setInputFiles(file("bad.bibmeded", "bad"));
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Invalid project");
   await expect(page.getByText("0 in analysis · 2 excluded")).toBeVisible();
@@ -141,4 +163,45 @@ test("reopening is atomic and keeps screening local on a writable installation",
   await expect(page.getByRole("heading", { name: "Rural placements" })).toHaveCount(0);
   await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
   expect(sent).toEqual([]);
+});
+
+test("the preferred copy reaches analysis and clean downloads without private decisions", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/import");
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  await page.getByRole("button", { name: "Review matches" }).click();
+  await page.getByRole("button", { name: /Use this copy/ }).click();
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Exclude Feedback/ }).click();
+  await page.getByLabel(/Exclusion reason/).fill("Reviewer comment");
+  await page.getByRole("button", { name: "Analyze in browser" }).click();
+  await page.getByRole("button", { name: "Export 1 reference" }).click();
+  await checkLayout(page);
+  for (const format of ["RIS", "BibTeX", "CSV", "HTML report"]) {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "Download " + format }).click(),
+    ]);
+    const content = await readFile(await download.path(), "utf8");
+    if (format === "HTML report") expect(content).toContain("1 preferred");
+    else expect(content).toContain("Duplicate title");
+    expect(content).not.toMatch(/Rural placements|Feedback|Reviewer comment/);
+  }
+});
+
+test("a reopened example stays isolated from real imports", async ({ page }) => {
+  await installMockApi(page);
+  await page.goto("/import");
+  await page.getByRole("button", { name: "Try an example" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "Download project" }).click(),
+  ]);
+  const buffer = await readFile(await download.path());
+  await page.reload();
+  await page.getByLabel("Project file", { exact: true }).setInputFiles({
+    name: "sample.bibmeded", mimeType: "application/json", buffer,
+  });
+  await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  await expect(page.getByText(/These references are synthetic/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add files" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create server project" })).toHaveCount(0);
 });

@@ -14,6 +14,7 @@ import { downloadBlob } from "./download";
 import { ReferenceList } from "./reference-list";
 import { BrowserAnalysis } from "./browser-analysis";
 import { DuplicateReview } from "./duplicate-review";
+import { ReferenceDownloads } from "./reference-downloads";
 
 export function ImportWorkspace() {
   const [project, setProject] = useState(emptyProject);
@@ -115,19 +116,22 @@ export function ImportWorkspace() {
   return (
     <div ref={top} tabIndex={-1} className="space-y-6 focus:outline-none" aria-busy={reading}
       onDragOver={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
-        setDragging(true);
+        if (!hasData) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={event => {
+        if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
         setDragging(false);
-        if (clearing || replacement || reading) return;
+        if (reading || event.currentTarget.querySelector("dialog[open]")) return;
         const files = Array.from(event.dataTransfer.files);
         void load(files, files.some(file => /\.bibmeded$/i.test(file.name)) ? "project" : "references");
       }}
     >
       <PageHeader
+        className="md:max-lg:[&>div]:flex-col md:max-lg:[&>div]:items-start"
         eyebrow="Browser workspace"
         title={analyzing ? "Reference analysis" : hasData ? "Review references" : "Import references"}
         lede={!hasData ? "Bring your own RIS or BibTeX exports, or pick up a review you started earlier." : undefined}
@@ -174,6 +178,10 @@ export function ImportWorkspace() {
             <Button variant="ghost" leadingIcon="flask" disabled={reading} onClick={() => void load(exampleFiles(), "example")}>Try an example</Button>
           </div>
           <p className="mt-4 text-sm text-on-surface-muted">To resume a review, open one .bibmeded file.</p>
+          <details className="mx-auto mt-5 max-w-xl text-sm">
+            <summary className="cursor-pointer font-semibold text-primary">How do I get reference files?</summary>
+            <p className="mt-2 text-on-surface-muted">In your reference manager, select the papers or collection, choose Export, then select RIS or BibTeX with UTF-8 encoding. Include abstracts and keywords when available.</p>
+          </details>
         </section>
       )}
       {hasData && !analyzing && (
@@ -196,7 +204,9 @@ export function ImportWorkspace() {
           </div>
           <DuplicateReview project={project} view={view} onChange={change} />
           <div className="flex flex-wrap items-center gap-3">
-            <Button leadingIcon="chart" disabled={blocked || !included.length} onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
+            <Button leadingIcon="chart" disabled={blocked || !included.length} aria-describedby={blocked ? "review-required" : undefined}
+              onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
+            <ReferenceDownloads records={included} blocked={blocked} />
             {!example && <Button variant="outline" leadingIcon="plus" onClick={() => picker.current?.click()}>Add files</Button>}
             {writable && canSend && <SaveProject records={raw} disabled={reading} />}
           </div>

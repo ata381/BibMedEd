@@ -79,6 +79,7 @@ test("a DOI and PMID pointing at different papers require an explicit reversible
   ));
   const analyze = page.getByRole("button", { name: "Analyze in browser" });
   await expect(analyze).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Export 2 references" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Download project" })).toBeEnabled();
   await panel.getByRole("button", { name: "Review matches" }).click();
   const apply = panel.getByRole("button", { name: "Apply decision" });

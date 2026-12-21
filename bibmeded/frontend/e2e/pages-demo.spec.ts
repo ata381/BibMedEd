@@ -153,6 +153,17 @@ test("a portable review resumes offline in a fresh browser context", async ({ br
     await second.getByLabel("Show references").selectOption("new");
     await expect(second.getByRole("heading", { name: "LaterPaper562" })).toBeVisible();
     await expect(second.getByRole("heading", { name: review })).toHaveCount(0);
+    await second.getByRole("button", { name: "Export 2 references" }).click();
+    for (const format of ["RIS", "BibTeX"]) {
+      const [clean] = await Promise.all([
+        second.waitForEvent("download"), second.getByRole("button", { name: "Download " + format }).click(),
+      ]);
+      expect(clean.url()).toMatch(/^blob:/);
+      const content = await readFile(await clean.path(), "utf8");
+      expect(content).toContain(review);
+      expect(content).toContain("LaterPaper562");
+      expect(content).not.toMatch(/PriorPaper148|private321|Copy/);
+    }
     await second.getByRole("button", { name: "Analyze in browser" }).click();
     const [csv] = await Promise.all([
       second.waitForEvent("download"), second.getByRole("button", { name: "Download CSV" }).click(),

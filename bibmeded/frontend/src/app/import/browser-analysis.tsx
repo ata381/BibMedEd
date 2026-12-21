@@ -3,6 +3,7 @@ import { Button, Card, Stat, StatRow } from "@/components/ui";
 import { analyzeReferences, referencesCsv, referencesReport, type Frequency, type ReportMetadata } from "@/lib/local-analysis";
 import type { ReferenceRecord } from "@/lib/references";
 import { download } from "./download";
+import { ReferenceDownloads } from "./reference-downloads";
 
 interface AnalysisProps {
   records: ReferenceRecord[];
@@ -19,6 +20,7 @@ export function BrowserAnalysis({ records, metadata, onBack }: AnalysisProps) {
       <div className="flex flex-wrap gap-3">
         <Button leadingIcon="download" onClick={() => download("bibmeded-report.html", "text/html", referencesReport(records, metadata))}>Download HTML report</Button>
         <Button leadingIcon="table" variant="outline" onClick={() => download("bibmeded-references.csv", "text/csv", referencesCsv(records))}>Download CSV</Button>
+        <ReferenceDownloads records={records} />
         <Button leadingIcon="arrowLeft" variant="ghost" onClick={onBack}>Review references</Button>
       </div>
       <p className="text-sm text-on-surface-muted">The report includes source filenames and summary charts. The CSV contains the records in this analysis.</p>
