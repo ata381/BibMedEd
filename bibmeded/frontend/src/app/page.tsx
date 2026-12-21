@@ -74,7 +74,12 @@ export default function Home() {
           eyebrow="Workspace"
           title={HEADLINE}
           lede={isPagesDemo ? "Explore a completed review using synthetic records. Follow the screening decisions, inspect the analyses, and download the reporting files." : LEDE}
-          aside={readOnly ? undefined : <ButtonLink href="/projects/new" leadingIcon="plus">New project</ButtonLink>}
+          aside={
+            <div className="flex flex-wrap gap-2 md:flex-col">
+              {!readOnly && <ButtonLink href="/projects/new" leadingIcon="plus">New project</ButtonLink>}
+              <ButtonLink href="/import" leadingIcon="fileText" variant={readOnly ? "primary" : "outline"}>Analyze your files</ButtonLink>
+            </div>
+          }
         />
       )}
 
@@ -144,14 +149,17 @@ function EmptyWorkspace({ creatingSample, onCreateSample, readOnly }: { creating
           <p className="mt-5 text-lg text-on-surface-muted leading-relaxed rise" style={{ "--rise-index": 2 } as React.CSSProperties}>
             {LEDE}
           </p>
-          {!readOnly && <div className="mt-8 flex flex-col sm:flex-row sm:items-center gap-3 rise" style={{ "--rise-index": 3 } as React.CSSProperties}>
-            <Button size="lg" leadingIcon="flask" onClick={onCreateSample} loading={creatingSample} disabled={creatingSample}>
-              {creatingSample ? "Building sample project…" : "Explore sample project"}
-            </Button>
-            <ButtonLink href="/projects/new" size="lg" variant="outline" leadingIcon="plus">
-              New project
-            </ButtonLink>
-          </div>}
+          <div className="mt-8 flex flex-wrap items-center gap-3 rise" style={{ "--rise-index": 3 } as React.CSSProperties}>
+            {!readOnly && <>
+              <Button size="lg" leadingIcon="flask" onClick={onCreateSample} loading={creatingSample} disabled={creatingSample}>
+                {creatingSample ? "Building sample project…" : "Explore sample project"}
+              </Button>
+              <ButtonLink href="/projects/new" size="lg" variant="outline" leadingIcon="plus">
+                New project
+              </ButtonLink>
+            </>}
+            <ButtonLink href="/import" size="lg" variant="outline" leadingIcon="fileText">Analyze your files</ButtonLink>
+          </div>
           <p className="mt-4 text-sm text-on-surface-subtle rise" style={{ "--rise-index": 4 } as React.CSSProperties}>
             The sample is a synthetic corpus of 12 records — no API key, no network request, fully editable.
           </p>

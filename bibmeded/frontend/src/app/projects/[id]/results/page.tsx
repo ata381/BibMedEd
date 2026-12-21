@@ -137,7 +137,7 @@ function ProjectResults({ projectId }: { projectId: number }) {
         title="Results review"
         lede={
           <>
-            <span className="numeral text-on-surface text-xl">{total.toLocaleString()}</span> unique publications after cross-source
+            <span className="numeral text-on-surface text-xl">{total.toLocaleString()}</span> publications after
             deduplication. {readOnly
               ? "See which records were screened out and which were included in the analysis."
               : "Exclude records with a PRISMA reason — every decision is counted in the flow diagram and the methodology log."}
@@ -154,7 +154,7 @@ function ProjectResults({ projectId }: { projectId: number }) {
         <h2 className="text-2xl text-on-surface mb-4">PRISMA flow</h2>
         {(!flow || flow.incomplete) && !loading && (
           <p role="status" className="mb-4 text-sm text-on-surface-muted">
-            Search history is incomplete. Check saved counts against the methodology log before reporting.
+            Project history is incomplete. Check saved counts against the methodology log before reporting.
           </p>
         )}
         {flow?.capped && (
@@ -165,7 +165,7 @@ function ProjectResults({ projectId }: { projectId: number }) {
         <div role="region" aria-label="PRISMA screening counts"
           className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] rule-t rule-b py-6">
           <FlowStep>
-            <Stat label="Records identified" value={identified} note="across project searches" />
+            <Stat label="Records identified" value={identified} note="across all project sources" />
           </FlowStep>
           <FlowStep>
             <Stat label="Duplicates removed" tone="danger" value={duplicates == null ? "—" : duplicates ? `−${duplicates.toLocaleString()}` : "0"}
@@ -351,6 +351,7 @@ function FlowStep({ children, emphasis = false }: { children: React.ReactNode; e
 const SOURCE_NAMES: Record<string, string> = {
   pubmed: "PubMed", openalex: "OpenAlex", crossref: "Crossref", europepmc: "Europe PMC",
   lens: "Lens.org", semanticscholar: "Semantic Scholar", sample: "Synthetic sample",
+  ris: "RIS import", bibtex: "BibTeX import",
 };
 
 function PublicationRow({
@@ -381,7 +382,7 @@ function PublicationRow({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <Badge>{SOURCE_NAMES[pub.source_database] ?? pub.source_database}</Badge>
-            <Badge>{pub.publication_type || "Article"}</Badge>
+            {pub.publication_type && <Badge>{pub.publication_type}</Badge>}
             {(pub.citation_count ?? 0) > HIGH_IMPACT_THRESHOLD && <Badge tone="primary">High impact</Badge>}
             {!readOnly && !pub.excluded && <Badge>{pub.reviewed ? "Included" : "Undecided"}</Badge>}
             {pub.excluded && <Badge tone="danger">Excluded</Badge>}

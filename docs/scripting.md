@@ -1,6 +1,6 @@
 # Scripting BibMedEd
 
-BibMedEd is primarily a self-hosted web app, but every UI action is also a REST endpoint.
+The self-hosted BibMedEd API supports saved projects, searches, screening and analysis. The [browser-only file analysis](index.md#import-references) runs locally and requires no API.
 This page is for researchers who want to drive the tool from a Jupyter notebook, batch over
 many topic queries, or pull deduplicated data into a pandas / polars pipeline.
 
@@ -55,6 +55,21 @@ When the API is running locally:
 
 Use the raw spec with [`openapi-generator`](https://openapi-generator.tech/) to generate a
 typed client in Python, TypeScript, R, or any other supported language.
+
+## Save imported references
+
+On a writable instance, `POST /api/projects/import` accepts a project name and 1–10,000 parsed records. Each record requires a title and a format of `ris` or `bibtex`. Send valid records before deduplication so the server can record import and duplicate counts. No file upload or database search is involved.
+
+```json
+{
+  "name": "Nursing education",
+  "records": [
+    {"format": "ris", "title": "Rural placements in nursing education", "year": 2024}
+  ]
+}
+```
+
+The API returns the new project with HTTP 201. Use its `id` to retrieve publications or start screening. Repeating the request creates another project.
 
 ## Example Jupyter Notebook
 

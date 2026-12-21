@@ -33,6 +33,7 @@ interface ExcludeButtonProps {
 
 export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStageChange, onToggle }: ExcludeButtonProps) {
   const [saving, setSaving] = useState(false);
+  const [retry, setRetry] = useState<"trigger" | "include" | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const readOnly = useReadOnly() !== false;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -67,8 +68,14 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
     if (showMenu) firstReasonRef.current?.focus();
   }, [showMenu]);
 
+  // Wait for React to re-enable the button before returning focus after a failed save.
+  useEffect(() => {
+    if (retry) (retry === "trigger" ? triggerRef : inclusionRef).current?.focus();
+  }, [retry]);
+
   const save = async (reviewed: boolean, reason?: ExclusionReason, stage?: ScreeningStage) => {
     if (saving || readOnly) return;
+    setRetry(null);
     setSaving(true);
     setShowMenu(false);
     try {
@@ -79,8 +86,7 @@ export function ExcludeButton({ pub, projectId, screeningStage, onScreeningStage
     } catch {
       toast.error("Failed to update publication. Your decision was not confirmed.");
       setSaving(false);
-      const retry = reason || pub.excluded ? triggerRef : inclusionRef;
-      requestAnimationFrame(() => retry.current?.focus());
+      setRetry(reason || pub.excluded ? "trigger" : "include");
     }
   };
 

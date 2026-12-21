@@ -177,7 +177,7 @@ export default function Dashboard() {
           <StatRow ariaLabel="Corpus summary">
             <Stat label="Publications" value={totalPubs.toLocaleString()} note={`Included records, ${yearSpan}`} />
             {analyses.authors && <Stat label="Unique authors" value={totalAuthors.toLocaleString()} note="After name normalisation" />}
-            {analyses.citations && <Stat label="Total citations" value={totalCitations.toLocaleString()} note="Sum across included records" />}
+            {analyses.citations && <Stat label="Total citations" value={mostCited.length ? totalCitations.toLocaleString() : "—"} note="Only records with a known count" />}
             {analyses.keywords && <Stat label="Keywords tracked" value={topKeywords.length.toString()} note="Distinct indexed terms" />}
           </StatRow>
         )}
@@ -195,7 +195,7 @@ export default function Dashboard() {
             <Card as="section" className={activeTab === "authors" ? "lg:col-span-3" : "lg:col-span-2"} aria-labelledby="table-authors">
               <CardHeader eyebrow="Table 1" title={<span id="table-authors">Top authors</span>} subtitle="Ranked by publications in the corpus." />
               <RankedBars
-                data={topAuthors.slice(0, TOP_N).map((a) => ({ label: a.name, value: a.pub_count, note: `${a.citation_sum.toLocaleString()} citations` }))}
+                data={topAuthors.slice(0, TOP_N).map((a) => ({ label: a.name, value: a.pub_count, note: `${a.citation_sum.toLocaleString()} recorded citations` }))}
                 valueLabel="publications"
               />
             </Card>
@@ -228,7 +228,8 @@ export default function Dashboard() {
 
           {show("overview", "citations") && analyses.citations && (
             <Card as="section" className="lg:col-span-4" aria-labelledby="table-cited">
-              <CardHeader eyebrow="Table 4" title={<span id="table-cited">Most cited publications</span>} subtitle="Citation counts from NIH iCite for PubMed records only; other sources may have no count." />
+              <CardHeader eyebrow="Table 4" title={<span id="table-cited">Most cited publications</span>} subtitle="Counts come from available source data or imported files. Records without a count are omitted." />
+              {!mostCited.length && <p className="text-sm text-on-surface-muted">No citation counts available.</p>}
               <ol className="divide-y divide-divider">
                 {mostCited.slice(0, TOP_N).map((c, i) => (
                   <li key={`${c.pmid}-${i}`} className="grid grid-cols-[2rem_1fr_auto] gap-x-4 py-3.5 items-start">
@@ -236,7 +237,7 @@ export default function Dashboard() {
                     <div className="min-w-0">
                       <h3 className="text-base leading-snug text-on-surface">{c.title}</h3>
                       <p className="text-xs text-on-surface-subtle mt-1 tabular-nums">
-                        {c.year} · PMID {c.pmid}
+                        {[c.year, c.pmid && `PMID ${c.pmid}`].filter(Boolean).join(" · ")}
                       </p>
                     </div>
                     <span className="numeral text-xl text-on-surface tabular-nums">

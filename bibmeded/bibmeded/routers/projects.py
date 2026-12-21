@@ -5,6 +5,8 @@ from sqlalchemy.orm import Session
 from bibmeded.database import get_db
 from bibmeded.models import SearchProject
 from bibmeded.schemas.project import ProjectCreate, ProjectResponse, ProjectUpdate
+from bibmeded.schemas.reference_import import ReferenceImport
+from bibmeded.services.reference_import import import_project
 from bibmeded.services.sample_project import get_or_create_sample_project
 
 logger = logging.getLogger(__name__)
@@ -18,6 +20,19 @@ def create_project(body: ProjectCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(project)
     return project
+
+
+@router.post("/import", status_code=201, response_model=ProjectResponse)
+def create_imported_project(body: ReferenceImport, db: Session = Depends(get_db)) -> ProjectResponse:
+    """Create one project from parsed references. No database search is performed."""
+    try:
+        project = import_project(db, body)
+        response = ProjectResponse.model_validate(project)
+        db.commit()
+        return response
+    except Exception:
+        db.rollback()
+        raise
 
 
 @router.post(

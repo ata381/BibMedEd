@@ -1,4 +1,5 @@
 import axios from 'axios';
+import type { ReferenceRecord } from './references';
 
 const demoPath = process.env.NEXT_PUBLIC_PAGES_DEMO_PATH;
 export const isPagesDemo = Boolean(demoPath);
@@ -126,6 +127,8 @@ export const projectsApi = {
     api.post<Project>('/api/projects', data),
   createSample: () =>
     api.post<Project>('/api/projects/sample'),
+  importReferences: (name: string, records: ReferenceRecord[]) =>
+    api.post<Project>('/api/projects/import', { name, records }),
   update: (id: number, data: ProjectUpdateInput) =>
     api.patch<Project>(`/api/projects/${id}`, data),
   delete: (id: number) => api.delete(`/api/projects/${id}`),

@@ -91,7 +91,8 @@ def _deduplication(steps: Sequence[MethodologyStep]) -> str:
             params = step.parameters or {}
             method = params.get("method") or params.get("matched_by") or step.action
             fields = f" ({params['fields']})" if params.get("fields") else ""
-            descriptions.append(f"Search {step.query_id}: {method}{fields}, {step.records_affected} removed")
+            label = "Import" if params.get("imported") else "Search"
+            descriptions.append(f"{label} {step.query_id}: {method}{fields}, {step.records_affected} removed")
     return "; ".join(descriptions) or MISSING
 
 
@@ -108,7 +109,7 @@ def generate_biblio(
 ) -> str:
     searches = _search_steps(steps)
     by_id = {q.id: q for q in queries}
-    sources = ", ".join(dict.fromkeys(step.source for step in searches))
+    sources = ", ".join(dict.fromkeys(s.source for s in steps if s.phase in ("search", "import")))
     strategies = "; ".join(
         f"Search {s.query_id} ({s.source}): {_value(_query(s, by_id))}; date: {_search_date(s)}"
         for s in searches
@@ -140,7 +141,7 @@ def generate_biblio(
             if decisions or any(step.phase == "dedup" for step in steps) else "",
         12: methods,
         13: f"Included records: {included_count}. See the PRISMA flow diagram for selection counts."
-            if included_count is not None and (searches or included_count) else "",
+            if included_count is not None and (sources or included_count) else "",
     }
     lines = [
         "# BIBLIO reporting worksheet", "",
@@ -152,6 +153,12 @@ def generate_biblio(
     ]
     if any((step.parameters or {}).get("synthetic") for step in searches):
         lines.extend(["This project includes a synthetic demonstration search.", ""])
+    if any(s.phase == "import" for s in steps):
+        lines.append(
+            "Imported references lack the original database, search strategy, date and limits. "
+            "Supply those details from your search records."
+        )
+        lines.append("")
     lines += ["| No. | Checklist item (summary) | Project evidence | Reported on page / section |",
               "| --- | --- | --- | --- |"]
     for number, item in enumerate(BIBLIO_ITEMS, 1):
@@ -168,7 +175,17 @@ def generate_prisma_s(
         f"Adapted from Rethlefsen et al. ({PRISMA_S_DOI}), items 1, 8, 9, 13, 15, and 16.\n"
         "Review external searches, adapter-specific syntax, and limit justifications before submission."
     ]
-    for step in _search_steps(steps):
+    for step in steps:
+        if step.phase == "import":
+            sections.append(
+                f"Import {step.query_id} — {step.source}\nParsed references: {step.records_out}\n"
+                f"Imported at: {_value((step.parameters or {}).get('imported_at'))}\n"
+                "No database search was run for this import. Original database, search query, "
+                "search date and limits: not recorded."
+            )
+            continue
+        if step.phase != "search":
+            continue
         params = step.parameters or {}
         cap = params.get("capped")
         query = _value(_query(step, by_id))

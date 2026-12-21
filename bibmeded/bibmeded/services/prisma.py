@@ -157,7 +157,7 @@ def compute_counts(
     """Reduce a project's methodology steps to PRISMA flow-diagram counts.
 
     Phase → PRISMA box mapping:
-      - ``search`` → "Records identified" (one entry per source).
+      - ``search`` or ``import`` → "Records identified" (one entry per source).
       - ``search.parameters.retrieved_ids`` records the retrieval boundary;
         upstream-only matches are removed before screening, separately from
         fetch failures and deduplication.
@@ -195,7 +195,7 @@ def compute_counts(
     full_text_from_steps = 0
 
     for step in steps:
-        if step.phase == "search":
+        if step.phase in ("search", "import"):
             counts.identified_by_source[step.source] = (
                 counts.identified_by_source.get(step.source, 0) + step.records_out
             )
@@ -225,7 +225,7 @@ def compute_counts(
 
     # Older databases may have per-query totals without the underlying search
     # steps. Keep these out of the audit log and label the diagram as partial.
-    logged = {s.query_id for s in steps if s.phase == "search"}
+    logged = {s.query_id for s in steps if s.phase in ("search", "import")}
     for query in queries:
         complete = query.status == QueryStatus.completed
         if not complete or query.id not in logged:

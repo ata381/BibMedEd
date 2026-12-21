@@ -4,7 +4,7 @@ Follow a small example about AI in medical education, then inspect the files Bib
 
 [Open the interactive sample](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button .md-button--primary }
 
-You can inspect the search strategy, explore the charts, and download reports in the sample. [Install BibMedEd](deploy.md#quick-start) to run a search on your own topic or save project changes.
+You can inspect the search strategy, explore the charts, and download reports in the sample. Already have a bibliography? [Analyze your RIS or BibTeX files in your browser](https://ata381.github.io/BibMedEd/demo/import/). [Install BibMedEd](deploy.md#quick-start) to run a search on your own topic or save project changes.
 
 ## See what happened during screening
 

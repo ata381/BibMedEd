@@ -54,6 +54,7 @@ export function Sidebar() {
   const projectMatch = pathname.match(/^\/projects\/(\d+)/);
   const projectId = projectMatch ? projectMatch[1] : null;
   const isHome = pathname === "/";
+  const importing = pathname === "/import";
 
   return (
     <>
@@ -104,6 +105,10 @@ export function Sidebar() {
             <Icon name="folder" size={17} className={isHome ? "text-primary" : "text-on-surface-subtle group-hover:text-on-surface"} />
             Projects
           </Link>
+          <Link href="/import" onClick={closeDrawer} aria-current={importing ? "page" : undefined} className={navLinkClasses(importing)}>
+            <Icon name="fileText" size={17} className={importing ? "text-primary" : "text-on-surface-subtle"} />
+            Import references
+          </Link>
 
           {projectId && (
             <>
@@ -145,7 +150,7 @@ export function Sidebar() {
             <ThemeToggle className="ml-auto" />
           </div>
           <p className="rule-t pt-4 text-xs leading-relaxed text-on-surface-subtle">
-            {isPagesDemo ? "Read-only sample with synthetic records." : "Self-hosted. Your searches and records stay on this machine."}
+            {importing ? "Browser analysis runs on this device." : isPagesDemo ? "Read-only sample with synthetic records." : "Self-hosted. Your searches and records stay on this machine."}
           </p>
         </div>
       </aside>
