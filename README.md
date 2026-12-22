@@ -1,42 +1,45 @@
 # BibMedEd
 
-**Turn medical education papers into a searchable evidence matrix, with each finding linked to its source.**
+**Compare medical education studies in a paper-by-paper evidence matrix.** Keep findings with the papers they came from and check what each study measured, in whom and when.
 
-[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/) · [View a sample PRISMA flow](https://ata381.github.io/BibMedEd/demo/projects/1/results/) · [Self-host with Docker](#quick-start) · [Documentation](https://ata381.github.io/BibMedEd/) · [Cite BibMedEd](#citation)
+[**Start or resume a review**](https://ata381.github.io/BibMedEd/demo/import/) · [Import guide](https://ata381.github.io/BibMedEd/#prepare-your-files) · [Documentation](https://ata381.github.io/BibMedEd/) · [Cite BibMedEd](#citation)
+
+The browser workspace is free and needs no account or installation. **Download project** saves an editable `.bibmeded` file. Keep it private and download a fresh copy before closing the tab.
+
+<a href="https://ata381.github.io/BibMedEd/demo/import/">
+  <picture>
+    <source media="(max-width: 560px)" srcset="docs/assets/sample-evidence-mobile.png">
+    <img src="docs/assets/sample-evidence-matrix.png" alt="Open the sample matrix. The highlighted sentence reports increased confidence in 32 of 40 students in a fictional study.">
+  </picture>
+</a>
+
+In this fictional example, 32 of 40 students felt more confident. Did their clinical skills improve? **View passage** reveals that the first study never measured performance. The second study tested a different group four weeks later.
+
+## Try a review
+
+1. **Bring your papers.** Select **Choose files** for PubMed, Scopus, Web of Science, RIS or BibTeX exports. Include abstracts when available. Keep PDFs in your reference manager.
+2. **Record one result.** Choose **Start with paper 01** or **Add finding** under any paper. Enter the finding and its page or section, then choose **Save finding**. Manual notes stay attached to the paper. They do not automatically highlight a sentence.
+3. **Compare studies.** Select **See in matrix** or **Evidence matrix**. Use **Edit study** under the paper title for methods, population and outcomes. A dash means you have yet to record that field.
+4. **Resume later.** Choose **Download project**. Verify that the file arrived, then use **Open project** with the latest `.bibmeded` file on any device. **Export evidence CSV** gives you a spreadsheet. Only the project file restores the editable review.
+
+**No files handy?** In the [workspace](https://ata381.github.io/BibMedEd/demo/import/), choose **Try an example → Start with paper 01**. Check the prepared draft against its highlighted sentence, edit it and choose **Save finding → See in matrix**. Use **Leave example** and, if prompted, **Discard example** to switch to your papers.
+
+### Check suggested findings
+
+In the fictional project, **Evidence matrix → AI extraction → Review example** uses prewritten suggestions. For real English abstracts, supported browsers can run a model on the device. A [private installation](docs/deploy.md#optional-abstract-extraction-on-a-private-host) can also offer server extraction, which is off by default. With consent, the server receives each selected abstract and source ID. Only the abstract goes to the model.
+
+Check the highlighted text, edit or reject suggestions, then choose **Save approved**. **View passage** reopens the supporting text for linked entries. [Learn how to review evidence](https://ata381.github.io/BibMedEd/#compare-evidence) before relying on it.
+
+## Other ways to use BibMedEd
+
+- [Explore a read-only PRISMA report](https://ata381.github.io/BibMedEd/sample-review/) with synthetic screening decisions and downloadable reports.
+- [Run the full application](#quick-start) to search databases and track screening decisions for one team.
+- [Install the CLI](https://ata381.github.io/BibMedEd/scripting/#install-from-pypi-cli-only) to estimate search counts from a terminal.
 
 [![CI](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml/badge.svg)](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/bibmeded.svg)](https://pypi.org/project/bibmeded/)
 [![MIT license](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20404321.svg)](https://doi.org/10.5281/zenodo.20404321)
-
-Two studies mention simulation. One measures confidence immediately after feedback. The other tests clinical skills four weeks later. BibMedEd helps you find both papers, check what each measured and keep the reporting trail for your review.
-
-| Your goal | Start here | Where the work lives |
-| --- | --- | --- |
-| Review references you already have | [Import PubMed, Scopus, Web of Science, RIS or BibTeX files](https://ata381.github.io/BibMedEd/demo/import/) | In your tab. Download a `.bibmeded` file before closing it. |
-| See a PRISMA flow diagram and example reports | [Walk through the synthetic review](https://ata381.github.io/BibMedEd/sample-review/) | A read-only sample on GitHub Pages. |
-| Run database searches and track screening decisions for one team | [Run the full application](#quick-start) | On a machine your team controls. |
-| Estimate search counts from a terminal | [Install the CLI](https://ata381.github.io/BibMedEd/scripting/#install-from-pypi-cli-only) | In your Python environment. |
-
-## Try a review
-
-**Use your papers.** Open the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) and select **Choose files** to [import references](https://ata381.github.io/BibMedEd/#import-references). To resume a saved `.bibmeded` review, use **Open project**.
-
-**See a finished example.** The sample evidence matrix shows two fictional studies. Select **View passage** to check either finding against its abstract without starting a project.
-
-**Practice with fictional papers.** Choose **Try an example → Start with paper 01**. Check or edit the draft, then choose **Save finding → See in matrix**. Use **Leave example** to return to the import screen. If prompted, **Discard example** clears unsaved practice edits.
-
-### Build your evidence matrix
-
-1. Choose **Papers → Add finding** to record a note or direct quote with a page, section or theme. Imported RIS and BibTeX notes stay attached to their source copies.
-2. In **Evidence matrix → Edit study**, record the study design, participants and up to three outcomes with their timing. Mark a protocol as **Planned study**. For a paper with results, keep the authors’ conclusion alongside the individual findings.
-3. In the example, choose **AI extraction → Review example** to practice with prewritten suggestions. Check each highlighted passage, edit or reject the suggestion, and choose **Save approved**. Filter by theme and choose **Export evidence CSV** for a spreadsheet with one row per paper.
-
-Supported browsers can process imported English abstracts on device. A [private installation](docs/deploy.md#optional-abstract-extraction-on-a-private-host) can also use a model on the API host. Server extraction is off by default. With your consent, the server receives each selected abstract and source ID. Only the abstract goes to the model. Check the original source before approving any suggestion.
-
-[![Checking an example finding against the highlighted sentence in its abstract](docs/assets/evidence-review.png)](docs/index.md#compare-evidence)
-
-**Download project** saves the editable review, including notes, in an unencrypted file. **Save approved** updates the open matrix. Neither action syncs your research notes to a server. Keep an original copy when working across versions.
 
 ## Features
 

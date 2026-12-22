@@ -1,5 +1,5 @@
 site_name: BibMedEd
-site_description: Bibliometric Analysis Platform for Medical Education
+site_description: Compare medical education papers in an evidence matrix, keep findings with their sources and explore bibliometric reports.
 site_url: https://ata381.github.io/BibMedEd/
 repo_url: https://github.com/ata381/BibMedEd
 repo_name: ata381/BibMedEd
@@ -25,7 +25,7 @@ extra_javascript:
 
 nav:
   - Home: index.md
-  - Sample Review: sample-review.md
+  - PRISMA demo: sample-review.md
   - Why BibMedEd?: why-bibmeded.md
   - What's New: whats-new.md
   - Case Study: case-study.md

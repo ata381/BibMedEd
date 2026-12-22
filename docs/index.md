@@ -1,22 +1,33 @@
-# BibMedEd
+# Compare findings across papers { .review-title }
 
-**Review medical education papers and trace findings back to their sources.**
+Build a medical education evidence matrix from your references. Compare methods, populations and outcomes while keeping each finding with its paper.
 
-Import references in your browser and compare findings side by side. To run live database searches and generate a methods log, a PRISMA flow diagram and reporting files, use the self-hosted application.
+[Start or resume a review](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary .review-start }
 
-[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary }
-[View a sample PRISMA flow](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button }
-[Install BibMedEd](deploy.md#quick-start){ .md-button }
+Free in your browser. No sign-up or installation. [Download your project](#save-and-share-a-review) before closing the tab.
+
+<a href="https://ata381.github.io/BibMedEd/demo/import/">
+  <picture>
+    <source media="(max-width: 560px)" srcset="assets/sample-evidence-mobile.png">
+    <img src="assets/sample-evidence-matrix.png" alt="Open the sample matrix. The highlighted sentence reports increased confidence in 32 of 40 students in a fictional study.">
+  </picture>
+</a>
+
+No reference files yet? [Practice with fictional papers](#practice-without-importing-files).
 
 ## Import references
 
-**Start or resume a review.** In the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/), select **Choose files** to import your references. The first tip helps you record a finding. You can dismiss it. **Open project** resumes a saved `.bibmeded` file without the tip. Your work stays in this tab, so choose **Download project** before leaving or refreshing.
+1. Select **Choose files** and open a reference file from PubMed, Scopus, Web of Science or your reference manager. [Include abstracts](#prepare-your-files) when available. Keep PDFs in your reference manager.
+2. **Start with paper 01** opens the first paper. Write one finding and its page or section, then choose **Save finding**. To work on another paper, use **Add finding** under its title.
+3. **See in matrix** takes you to the result. Choose **Edit study** under the paper title to fill in methods, population and outcomes. A dash means you have yet to enter a value.
 
-**Preview the result.** The sample evidence matrix compares two fictional studies. Choose **View passage** to read the sentence behind each finding. Would a confidence rating immediately after feedback and a skills assessment four weeks later answer the same question? Exploring these rows leaves your review untouched.
+### Practice without importing files
 
-**Practice separately.** Choose **Try an example → Start with paper 01**. Check the draft against the abstract, edit it if needed and choose **Save finding → See in matrix**. To explore shared topics, choose **Analyze in browser** and select **Simulation** or **Feedback**. Choose **Leave example** to return to the import screen, then **Discard example** if prompted to clear your practice edits.
+In the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/), choose **View passage** under the confidence finding. The fictional study reports how students felt. The next sentence tells you the authors never assessed clinical performance.
 
-For a separate read-only tour of the PRISMA flow diagram, dashboard and reports, follow the [sample walkthrough](sample-review.md).
+Choose **Try an example** to practice with the two preview papers and a third fictional study. Select **Start with paper 01**, check the prepared draft against the abstract, then choose **Save finding → See in matrix**. Only the finding is filled in. Use **Edit study** to add the other fields.
+
+To switch to your papers, choose **Leave example** at the top. **Discard example** clears practice edits if prompted. You can also download the practice project first. The [PRISMA demo](sample-review.md) is a separate, read-only example of screening and reports.
 
 ### Prepare your files
 
@@ -42,19 +53,19 @@ Use the database's original UTF-8 export. Use the supported export formats inste
 
 **Conflicting matches.** If the identifiers disagree, choose the matching paper or keep the copy separate. Resolve conflicts before analyzing or exporting. You can still download a project while decisions are pending. Optional exclusion reasons and your match choices stay in the project file. Undo later dependent matches first when reversing a separation.
 
-**Resume a review.** On any device, load the [import page](https://ata381.github.io/BibMedEd/demo/import/) and choose **Open project**. Select one `.bibmeded` file. Choose **Add files** to append an updated search, then filter by **New papers** to see papers added in the latest batch. Previous decisions stay with their papers. The original import limits apply across batches. Download a new copy after editing.
+**Update a review.** Choose **Add files** to append an updated search, then filter by **New papers** to see papers added in the latest batch. Previous decisions stay with their papers. The original import limits apply across batches. Download a new copy after editing.
 
 **Take your references back to a reference manager.** Choose **Export references** on the review or analysis screen, check the included count and download RIS or BibTeX. List filters leave that count unchanged. Both files include the chosen copies of included papers, with normalized fields only. Keep the original exports for page ranges, volume, issue, custom fields and original citation keys. BibTeX keys are regenerated. BibMedEd groups keywords containing commas in braces for BibTeX. RIS and BibTeX combine author and index terms. Reimporting files can combine papers with shared identifiers again. Reopen the project file to preserve your decisions and term origins.
 
 ### Compare evidence
 
-In **Papers**, choose **Add finding** for each result you want to keep. Record a page or section, add a theme and mark exact quotations. Search for words from your own notes, the abstract or imported annotations. Notes stay with the source copy when you review duplicates.
+In **Papers**, choose **Add finding** for each result you want to keep. Record a page or section, add a theme and mark exact quotations. Search for words from your own notes, the abstract or imported annotations. Notes stay with the source copy when you review duplicates. A manual finding retains the location you enter. Selecting words in an abstract or checking **Direct quote** does not create a **View passage** link.
 
 Open **Evidence matrix → Edit study** to record the design, participants and study status. Choose **Planned study** for a protocol without results, **Results reported** for a paper with observed results, or **Unknown** if the abstract leaves this unclear.
 
 - **Outcomes** describe what was measured and when. Select **Add outcome** to record up to three distinct measures, such as confidence immediately after training and clinical skills four weeks later.
 - **Findings** describe what happened. Record the authors’ conclusion separately so it stays visible alongside the numbers. Use **Add finding** for additional results beyond the three an extraction can suggest. For a protocol, keep questions in the notes.
-- **Source passages** let you check the wording behind each approved entry. When changing a value, unlink a passage if it no longer supports your edit.
+- **View passage** shows the supporting sentence for a linked entry from the practice draft or an approved extraction. When changing a value, unlink a passage if it no longer supports your edit.
 
 Empty cells mean that the researcher has not recorded a value. Excluding a paper hides it from the matrix and evidence CSV. Restoring it brings back its entries.
 
@@ -74,10 +85,16 @@ On a [configured private installation](deploy.md#optional-abstract-extraction-on
 
 ### Save and share a review
 
+**Save finding** and **Save approved** change the open review. There is no automatic cloud save.
+
+1. Choose **Download project** or **Download to keep changes**. Check your downloads for `review.bibmeded` (`example.bibmeded` in practice). If prompted, **I saved the file** acknowledges the download and clears the warning until the next edit.
+2. Keep the original tab open. In a fresh tab, go to the [workspace](https://ata381.github.io/BibMedEd/demo/import/) and choose **Open project**. Select the latest `.bibmeded` file. To switch devices, transfer it privately first.
+3. The review reopens in **Papers**. Check your saved notes or choose **Evidence matrix**. After further edits, download a new copy.
+
 | Download | What it contains |
 | --- | --- |
 | **Download project** | Editable, unencrypted `.bibmeded` file with all source copies, filenames, notes, exclusions and saved evidence. Keep it private. |
-| **Export evidence CSV** | Matching included papers across all pages, recorded values and any linked passages. Raw imported notes stay in the project. |
+| **Export evidence CSV** | A spreadsheet for analysis. It cannot reopen the review. Includes matching papers across all pages, recorded values and any linked passages. Raw imported notes stay in the project. |
 | **Export references** | Cleaned RIS or BibTeX for all included references. The export omits the private research notes. |
 
 Saved entries and filters remain in memory during Back and Forward navigation within the app. Download before reloading or closing the tab. Server backups do not cover the open tab or your local downloads. Keep original exports and record the database names, dates and search terms separately.
@@ -91,6 +108,8 @@ Saved entries and filters remain in memory during Back and Forward navigation wi
 **Server projects.** On a [writable self-hosted instance](deploy.md#quick-start), **Create server project** is available for a fresh import before screening, duplicate decisions or research entries. Confirming sends the parsed bibliographic records, including abstracts, to your configured API for deduplication and storage. The server keeps first-copy metadata and per-format counts. The source labels describe imported files. Keep the original search details separately. Original files, filenames, imported annotations and research notes stay on your device.
 
 ## Features
+
+The following tools require a [self-hosted installation](deploy.md#quick-start). To see the screening process and reports without installing anything, use the [read-only PRISMA demo](sample-review.md).
 
 - **Multi-database search** — Query PubMed, OpenAlex, CrossRef, Semantic Scholar, Lens.org, and Europe PMC
 - **Automated deduplication** — Cross-database dedup by DOI and PMID
@@ -109,7 +128,7 @@ In **Results**, expand an abstract or open the original paper using its DOI or P
 
 ## User Interface Tour
 
-The screens below show the main steps of the workflow, from search to analysis.
+The screens below show the self-hosted workflow, from search to analysis.
 
 ### Dashboard analysis and search pipeline
 
@@ -126,7 +145,7 @@ The search page builds and previews the query, the results page shows PRISMA flo
 
 Read the [security model](deploy.md#security-model) and follow the [Docker installation steps](deploy.md#quick-start) to run your own searches. The writable application is for a trusted team on a private installation.
 
-For first-run exploration, use **Explore sample project** on the empty workspace to populate a clearly labeled synthetic corpus and test the analysis workflow end-to-end right away. The sample remains editable like any other project; delete it and load it again whenever you want to restore the bundled dataset.
+On a new private installation, choose **Explore sample project** to try the workflow with synthetic records. You can edit that project or delete it and load a fresh copy.
 
 See the [Self-Hosting Guide](deploy.md) for configuration options. If something does not work, see [Troubleshooting & FAQ](troubleshooting.md).
 

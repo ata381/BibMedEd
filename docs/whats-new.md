@@ -1,4 +1,12 @@
-# BibMedEd 0.4: install from PyPI, a redesigned interface, and a read-only demo mode
+# What's new in BibMedEd
+
+## Start a browser review
+
+The [review workspace](https://ata381.github.io/BibMedEd/demo/import/) shows two fictional studies and the abstract passages behind their findings. You can practice with a prepared draft or bring your own reference exports. The [PRISMA demo](sample-review.md) remains a separate read-only tour of screening and reports.
+
+After you save a finding, **See in matrix** takes you to its row. Use **Edit study** to add the study details. [Download the project](index.md#save-and-share-a-review) to reopen it later. These browser changes do not require a Python installation.
+
+## BibMedEd 0.4
 
 BibMedEd 0.4.0, released on 2026-09-30, is the first version published to PyPI. It also brings a redesigned frontend, a read-only mode for showing a seeded project safely, and two CLI commands from first-time contributors. One change is breaking: the Python import package was renamed from `app` to `bibmeded`.
 
