@@ -2,7 +2,7 @@
 
 **Turn medical education papers into a searchable evidence matrix, with each finding linked to its source.**
 
-[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/) · [Explore a completed review](https://ata381.github.io/BibMedEd/demo/projects/1/results/) · [Self-host with Docker](#quick-start) · [Documentation](https://ata381.github.io/BibMedEd/) · [Cite BibMedEd](#citation)
+[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/) · [View a sample PRISMA flow](https://ata381.github.io/BibMedEd/demo/projects/1/results/) · [Self-host with Docker](#quick-start) · [Documentation](https://ata381.github.io/BibMedEd/) · [Cite BibMedEd](#citation)
 
 [![CI](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml/badge.svg)](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/bibmeded.svg)](https://pypi.org/project/bibmeded/)
@@ -20,11 +20,17 @@ Two studies mention simulation. One measures confidence immediately after feedba
 
 ## Try a review
 
-Open the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) and choose **Try an example → Evidence matrix**. Compare confidence immediately after practice with skills four weeks later. Then try your own files with the [import guide](https://ata381.github.io/BibMedEd/#import-references).
+**Use your papers.** Open the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) and select **Choose files** to [import references](https://ata381.github.io/BibMedEd/#import-references). To resume a saved `.bibmeded` review, use **Open project**.
+
+**See a finished example.** The sample evidence matrix shows two fictional studies. Select **View passage** to check either finding against its abstract without starting a project.
+
+**Practice with fictional papers.** Choose **Try an example → Start with paper 01**. Check or edit the draft, then choose **Save finding → See in matrix**. Use **Leave example** to return to the import screen. If prompted, **Discard example** clears unsaved practice edits.
+
+### Build your evidence matrix
 
 1. Choose **Papers → Add finding** to record a note or direct quote with a page, section or theme. Imported RIS and BibTeX notes stay attached to their source copies.
 2. In **Evidence matrix → Edit study**, record the study design, participants and up to three outcomes with their timing. Mark a protocol as **Planned study**. For a paper with results, keep the authors’ conclusion alongside the individual findings.
-3. Choose **AI extraction → Review example** to practice with prewritten suggestions. Check each highlighted passage, edit or reject the suggestion, and choose **Save approved**. Filter by theme and choose **Export evidence CSV** for a spreadsheet with one row per paper.
+3. In the example, choose **AI extraction → Review example** to practice with prewritten suggestions. Check each highlighted passage, edit or reject the suggestion, and choose **Save approved**. Filter by theme and choose **Export evidence CSV** for a spreadsheet with one row per paper.
 
 Supported browsers can process imported English abstracts on device. A [private installation](docs/deploy.md#optional-abstract-extraction-on-a-private-host) can also use a model on the API host. Server extraction is off by default. With your consent, the server receives each selected abstract and source ID. Only the abstract goes to the model. Check the original source before approving any suggestion.
 

@@ -2,15 +2,21 @@
 
 **Review medical education papers and trace findings back to their sources.**
 
-Start with references you already have or explore a completed review. To run live database searches and generate a methods log, a PRISMA flow diagram and reporting files, use the self-hosted application.
+Import references in your browser and compare findings side by side. To run live database searches and generate a methods log, a PRISMA flow diagram and reporting files, use the self-hosted application.
 
-[Analyze your files](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary }
-[Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button }
+[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary }
+[View a sample PRISMA flow](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button }
 [Install BibMedEd](deploy.md#quick-start){ .md-button }
 
 ## Import references
 
-**Try a medical education example.** Open [Analyze your files](https://ata381.github.io/BibMedEd/demo/import/), choose **Try an example** and then **Analyze in browser**. Under **Shared topics**, select **Simulation**. Compare the learners, the outcomes measured and the time of assessment in the two synthetic abstracts. Would a confidence rating and a skills assessment answer the same question? Try **Feedback** to see a different connection. For the full dashboard, follow the [sample walkthrough](sample-review.md).
+**Start or resume a review.** In the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/), select **Choose files** to import your references. The first tip helps you record a finding. You can dismiss it. **Open project** resumes a saved `.bibmeded` file without the tip. Your work stays in this tab, so choose **Download project** before leaving or refreshing.
+
+**Preview the result.** The sample evidence matrix compares two fictional studies. Choose **View passage** to read the sentence behind each finding. Would a confidence rating immediately after feedback and a skills assessment four weeks later answer the same question? Exploring these rows leaves your review untouched.
+
+**Practice separately.** Choose **Try an example → Start with paper 01**. Check the draft against the abstract, edit it if needed and choose **Save finding → See in matrix**. To explore shared topics, choose **Analyze in browser** and select **Simulation** or **Feedback**. Choose **Leave example** to return to the import screen, then **Discard example** if prompted to clear your practice edits.
+
+For a separate read-only tour of the PRISMA flow diagram, dashboard and reports, follow the [sample walkthrough](sample-review.md).
 
 ### Prepare your files
 

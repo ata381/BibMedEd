@@ -110,7 +110,7 @@ export function EvidenceMatrix({ rows, matches, edit, example, blocked, toolbar 
                     </div>
                   )) : <span className="text-on-surface-subtle">—<span className="sr-only"> Not recorded</span></span>}
                 </td>)}
-                <td className="p-3">
+                <td className="p-3" tabIndex={-1} data-has-finding={row.findings.length || undefined}>
                   <span className="block font-semibold lg:hidden">{planned ? "Notes" : "Findings"}</span>
                   {planned && <p className="mb-2 text-sm text-on-surface-muted">Protocol only. No results reported.</p>}
                   {studies.map(s => s.conclusion && (

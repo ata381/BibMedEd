@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ConfirmDialog, Icon } from "@/components/ui";
+import { sampleStudies } from "./files";
 import { passageLabel, passageText, statusLabels, studyOutcomes, termKey, type EvidenceRow } from "@/lib/evidence";
 import {
   findingsFit, MAX_FINDING, MAX_LOCATION, MAX_OUTCOMES, MAX_STUDY_FIELD, MAX_THEME,
@@ -11,6 +12,7 @@ export type EditorTarget = {
   sourceId: string;
   kind: "study" | "finding";
   finding?: Finding;
+  guided?: boolean;
 };
 
 export type Edit = (target: EditorTarget) => void;
@@ -77,6 +79,13 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
   const prior = row.studies.find(s => s.recordId === sourceId);
   const study = kind === "study";
   const note = plannedStudy(row, sourceId);
+  const practice = project.example && target.guided && !study && !finding && !note
+    ? sampleStudies.find(p => record.title === p.title && record.abstract === [p.before, p.passage, p.after].join(" "))
+    : undefined;
+  const draft = finding?.text ?? practice?.finding;
+  const support: EvidenceSpan | undefined = practice ? {
+    origin: "example", start: practice.before.length + 1, end: practice.before.length + 1 + practice.passage.length,
+  } : finding?.support;
   const entry = note ? "note" : "finding";
   const previousOutcomes = prior ? studyOutcomes(prior) : [];
   const otherOutcomes = row.studies.filter(s => s.recordId !== sourceId).flatMap(studyOutcomes);
@@ -94,12 +103,12 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
     const trigger = document.activeElement;
     initialDraft.current = draftSnapshot(current);
     current.showModal();
-    current.querySelector<HTMLElement>("select, textarea")?.focus({ preventScroll: true });
+    current.querySelector<HTMLElement>(target.guided ? "summary, textarea" : "select, textarea")?.focus({ preventScroll: true });
     return () => {
       current.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
     };
-  }, []);
+  }, [target.guided]);
 
   function cancel() {
     if (removing) return setRemoving(false);
@@ -187,7 +196,7 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
       const updated: Finding = {
         recordId: sourceId, id: finding?.id ?? newId(), text: text ?? "",
         location: value("location"), theme: value("theme"), quote: form.has("quote") || undefined,
-        support: keepLink("finding", finding?.support, text !== finding?.text),
+        support: keepLink("finding", support, text !== draft),
       };
       if (!removing && updated.quote && updated.support &&
           !passageText(row, sourceId, updated.support)?.includes(updated.text)) {
@@ -219,9 +228,11 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
           </p>
         </div>
         {(record.abstract || record.notes?.length) ? (
-          <details className="rounded-md bg-surface-sunken px-3 text-sm [overflow-wrap:anywhere]">
+          <details open={target.guided} className="max-h-[30dvh] overflow-auto rounded-md bg-surface-sunken px-3 text-sm [overflow-wrap:anywhere]">
             <summary className="cursor-pointer py-3 font-semibold text-primary">Read source material</summary>
-            {record.abstract && <p className="pb-3">{record.abstract}</p>}
+            {record.abstract && <p className="pb-3">{practice ? <>
+              {practice.before} <mark className="bg-warning-container text-on-surface">{practice.passage}</mark> {practice.after}
+            </> : record.abstract}</p>}
             {record.notes?.map((text, i) => <p key={i} className="whitespace-pre-wrap pb-3"><strong>Imported note · </strong>{text}</p>)}
           </details>
         ) : <p className="text-sm text-on-surface-muted">No abstract supplied. Check the original paper for details.</p>}
@@ -286,26 +297,32 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
         ) : (
           <>
             {note && <p className="text-sm text-on-surface-muted">This paper describes a planned study. Save your observations as notes.</p>}
+            {practice && <p className="text-sm text-on-surface-muted">Check this practice draft against the highlighted sentence. Edit it if needed before saving.</p>}
             <label className="block text-sm font-semibold">{note ? "Note" : "Note or finding"}
-              <textarea name="note" rows={4} defaultValue={finding?.text} maxLength={MAX_FINDING}
+              <textarea name="note" rows={target.guided ? 2 : 4} defaultValue={draft} maxLength={MAX_FINDING}
                 className="field mt-1 block font-normal" placeholder="What should you remember about this paper?" />
             </label>
-            <SourcePassage row={row} id={sourceId} span={finding?.support} field="finding" editable />
-            <label className="flex min-h-11 items-center gap-2 text-sm">
-              <input name="quote" type="checkbox" className="size-5 accent-primary" defaultChecked={finding?.quote} />Direct quote
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="min-w-0 text-sm font-semibold">Page or section
-                <input className="field mt-1 font-normal" name="location" maxLength={MAX_LOCATION} defaultValue={finding?.location} placeholder="e.g. p. 6, Table 2" />
+            {practice ? <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input name="location" type="hidden" value="Abstract" />
+              <input name="unlink-finding" type="checkbox" className="size-5 accent-primary" />Unlink passage from abstract
+            </label> : <>
+              <SourcePassage row={row} id={sourceId} span={support} field="finding" editable />
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input name="quote" type="checkbox" className="size-5 accent-primary" defaultChecked={finding?.quote} />Direct quote
               </label>
-              <label className="min-w-0 text-sm font-semibold">Theme
-                <input className="field mt-1 font-normal" name="theme" maxLength={MAX_THEME} defaultValue={finding?.theme} list="note-themes" placeholder="Optional" />
-                <datalist id="note-themes">{themes.map(t => <option key={t} value={t} />)}</datalist>
-              </label>
-            </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="min-w-0 text-sm font-semibold">Page or section
+                  <input className="field mt-1 font-normal" name="location" maxLength={MAX_LOCATION} defaultValue={finding?.location} placeholder="e.g. p. 6, Table 2" />
+                </label>
+                <label className="min-w-0 text-sm font-semibold">Theme
+                  <input className="field mt-1 font-normal" name="theme" maxLength={MAX_THEME} defaultValue={finding?.theme} list="note-themes" placeholder="Optional" />
+                  <datalist id="note-themes">{themes.map(t => <option key={t} value={t} />)}</datalist>
+                </label>
+              </div>
+            </>}
           </>
         )}
-        <p className="text-sm text-on-surface-muted">Download the project to keep your work after closing this tab.</p>
+        {!practice && <p className="text-sm text-on-surface-muted">Download the project to keep your work after closing this tab.</p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
         {removing && <p role="alert" className="font-semibold">Remove {study ? "these study details" : "this " + entry} from this project?</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">

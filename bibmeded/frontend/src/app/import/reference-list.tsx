@@ -32,9 +32,13 @@ interface ListProps {
   filters: Filters;
   setFilters: (next: Filters) => void;
   blocked: boolean;
+  guiding: boolean;
+  dismissGuide: () => void;
+  viewMatrix: () => void;
 }
 
-export function ReferenceList({ groups, excluded, latestBatch, project, onChange, matrix, filters, setFilters, blocked }: ListProps) {
+export function ReferenceList({ groups, excluded, latestBatch, project, onChange, matrix, filters, setFilters, blocked,
+  guiding, dismissGuide, viewMatrix }: ListProps) {
   const { query, filter, keyword, theme, page, expanded } = filters;
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [editingReason, setEditingReason] = useState<string | null>(null);
@@ -62,6 +66,12 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
   const last = Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1);
   const start = Math.min(page, last) * PAGE_SIZE;
   const visible = matches.slice(start, start + PAGE_SIZE);
+  const first = guiding && !matrix && !blocked && !query && !keyword && !theme && filter === "all" && !start
+    ? visible.find(row => !excluded.has(row.group.id)) : undefined;
+  const hasFinding = project.findings.length === 1 && first?.findings.length === 1;
+  const showGuide = first && !project.studies.length && (!project.findings.length || hasFinding);
+  const guideAction = useRef<HTMLDivElement>(null);
+  const results = useRef<HTMLElement>(null);
   const update = (patch: Partial<Filters>) => setFilters({ ...filters, page: 0, ...patch });
   const selectKeyword = (value: string) => {
     update({ keyword: value, query: "", theme: "", filter: "all" });
@@ -72,6 +82,9 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
   };
 
   function saveResearch(next: ReviewProject, message: string) {
+    if (editor?.guided && next.findings.length === 1) {
+      requestAnimationFrame(() => guideAction.current?.querySelector("button")?.focus());
+    }
     if (theme && next.findings !== project.findings) {
       const selected = themeLabels(next.findings).get(termKey(theme)) ?? "";
       if (selected !== theme) update({ theme: selected });
@@ -104,7 +117,34 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
 
   return (
     <div className={matrix ? "" : "grid items-start gap-3 lg:grid-cols-[minmax(0,1.9fr)_minmax(21rem,1fr)] lg:gap-10 xl:gap-14"}>
-      {!matrix && <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+      {first && showGuide && <div ref={guideAction}
+        className="relative flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg bg-primary-container/40 py-3 pl-4 pr-12 lg:col-span-2">
+        <div className="min-w-0 flex-[1_1_21rem] text-sm">
+          <p className="font-semibold">{hasFinding ? "Your first finding is saved in this tab"
+            : project.example ? "Practice recording one finding" : "Record your first finding"}</p>
+          <p className="mt-1 text-on-surface-muted">{hasFinding ? (project.example
+            ? "See the finding beside its source. Choose Leave example when you’re ready to use your own papers."
+            : "See the finding beside its source, then download your project to keep your work.")
+            : first.byId.get(first.group.preferredId)?.record.abstract ? "Read the abstract, record one result and note where you found it."
+            : "Open the paper alongside BibMedEd and record one result with its page or section."}</p>
+        </div>
+        {hasFinding ? <Button className="bg-primary! text-on-primary! hover:bg-primary-hover!" trailingIcon="arrowRight" onClick={() => {
+          viewMatrix();
+          requestAnimationFrame(() => {
+            const cell = results.current?.querySelector<HTMLElement>("[data-has-finding]");
+            cell?.focus({ preventScroll: true });
+            cell?.scrollIntoView({ block: "center" });
+          });
+        }}>See in matrix</Button> :
+          <Button className="bg-primary! text-on-primary! hover:bg-primary-hover!" trailingIcon="arrowRight" onClick={() => setEditor({
+            row: first, sourceId: first.group.preferredId, kind: "finding", guided: true,
+          })}>Start with paper {first.number}</Button>}
+        <button type="button" className="absolute right-0 top-0 grid size-11 place-items-center text-on-surface-muted"
+          aria-label="Dismiss getting started tip" onClick={() => { dismissGuide(); search.current?.focus(); }}>
+          <Icon name="close" size={16} />
+        </button>
+      </div>}
+      {!matrix && <div className={`min-w-0 lg:col-start-2 ${showGuide ? "lg:row-start-2" : "lg:row-start-1"}`}>
         <button type="button" className="flex w-full items-center gap-2 rounded-md bg-surface-sunken px-3 font-semibold text-primary lg:hidden"
           aria-expanded={mapOpen} aria-controls="topic-map" onClick={() => setMapOpen(!mapOpen)}>
           <Icon name="network" /> Keyword map <Icon name="chevronRight" className={"ml-auto " + (mapOpen ? "rotate-90" : "")} />
@@ -113,7 +153,7 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
           <KeywordMap groups={groups} excluded={excluded} active={keyword} onSelect={selectKeyword} />
         </div>
       </div>}
-      <section aria-label={matrix ? "Study comparison" : "References"} className="min-w-0 lg:row-start-1">
+      <section ref={results} aria-label={matrix ? "Study comparison" : "References"} className={`min-w-0 ${showGuide ? "lg:row-start-2" : "lg:row-start-1"}`}>
         <div className="flex flex-wrap gap-2">
           <div className="relative flex min-w-0 flex-[1_1_11.25rem] max-[370px]:basis-full items-center">
             <Icon name="search" className="pointer-events-none absolute left-3 text-on-surface-muted" />
