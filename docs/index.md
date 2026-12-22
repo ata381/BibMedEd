@@ -1,8 +1,8 @@
 # BibMedEd
 
-**Bibliometric Analysis Platform for Medical Education**
+**Review medical education papers and trace findings back to their sources.**
 
-BibMedEd helps health professions education researchers track how they searched, screened, and analyzed the literature. Export a methods log, a PRISMA flow diagram, and reporting files you can use to prepare your manuscript.
+Start with references you already have or explore a completed review. To run live database searches and generate a methods log, a PRISMA flow diagram and reporting files, use the self-hosted application.
 
 [Analyze your files](https://ata381.github.io/BibMedEd/demo/import/){ .md-button .md-button--primary }
 [Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button }
@@ -21,7 +21,7 @@ BibMedEd helps health professions education researchers track how they searched,
 | [Web of Science](https://webofscience.zendesk.com/hc/en-us/articles/20135124532113-Search-Results) | **Plain Text File** (`.txt`) with **Full Record** | Tagged records start with `PT` and end with `ER`. Include full names, abstracts, identifiers and keywords. |
 | Reference manager | **RIS** (`.ris`) or **BibTeX** (`.bib` or `.bibtex`) | Select the papers or collection and include abstracts and keywords in the export. |
 
-Use the database's original UTF-8 export. Generic spreadsheets, PDF files and ordinary notes cannot be imported. For Scopus, keep the Title column and at least one of Source title, Cited by, Author full names, Author(s) ID or EID. Renaming a file does not convert it.
+Use the database's original UTF-8 export. Use the supported export formats instead of generic spreadsheets, standalone notes or PDFs. In the research workspace preview, ordinary RIS `N1` and BibTeX `note` fields stay attached to their source copies. Check import warnings and keep the original exports. For Scopus, keep the Title column and at least one of Source title, Cited by, Author full names, Author(s) ID or EID. Renaming a file does not convert it.
 
 ### Review the collection
 
@@ -40,13 +40,46 @@ Use the database's original UTF-8 export. Generic spreadsheets, PDF files and or
 
 **Take your references back to a reference manager.** Choose **Export references** on the review or analysis screen, check the included count and download RIS or BibTeX. List filters leave that count unchanged. Both files include the chosen copies of included papers, with normalized fields only. Keep the original exports for page ranges, volume, issue, custom fields and original citation keys. BibTeX keys are regenerated. BibMedEd groups keywords containing commas in braces for BibTeX. RIS and BibTeX combine author and index terms. Reimporting files can combine papers with shared identifiers again. Reopen the project file to preserve your decisions and term origins.
 
-**Privacy.** Browser analysis runs in memory. There is no automatic save or upload. Project files are unencrypted and can contain abstracts and excluded records. Check what you share. Keep your original exports and the database names, search dates and queries separately.
+### Compare evidence
 
-**Project compatibility.** This version reads both version 1 and version 2 projects. Every new download uses version 2. Keep the original file if you also need to work with an older installation.
+!!! note "Research workspace preview"
+    The instructions below apply to the build with an **Evidence matrix** tab. Earlier installations and the public demo may still show the previous interface.
+
+In **Papers**, choose **Add finding** for each result you want to keep. Record a page or section, add a theme and mark exact quotations. Search for words from your own notes, the abstract or imported annotations. Notes stay with the source copy when you review duplicates.
+
+Open **Evidence matrix** to compare the methods, population, outcome and findings of each included study. **Edit study** fills the first three fields. Use **Add finding** as often as needed. Empty cells mean that the researcher has not recorded a value. Excluding a paper hides it from the matrix and evidence CSV. Restoring it brings back its entries.
+
+#### Check a proposed extraction
+
+1. Choose **Try an example → Evidence matrix → AI extraction → Review example**. This exercise uses prewritten suggestions and fictional studies.
+2. Check the highlighted words against the suggested value. The example reports that 32 of 40 students felt more confident. It says nothing about whether their performance improved.
+3. **Approve**, **Reject** or edit the wording and choose **Approve edit**. Changing an approved value during review makes it pending again. A matching passage proves where the words appear. You still need to decide what they mean.
+4. Choose **Save approved**. If suggestions remain pending, confirm that you want to discard them. **View passage** reopens the excerpt from the original abstract. The matrix preserves existing entries.
+5. Choose **Download project**, check that the file arrived, then choose **I saved the file** if prompted. Further edits turn the unsaved work warning back on.
+
+![Comparing an example finding with its original abstract](assets/evidence-review.png)
+
+For real imports, the optional on-device path needs a [compatible browser model](https://developer.chrome.com/docs/ai/prompt-api) and an English abstract. The app asks before a model download. Manual entry remains available for missing abstracts, unsupported browsers and full-text findings. The **Analyze in browser** charts use bibliographic counts and keyword matches independently of AI.
+
+On a [configured private installation](deploy.md#optional-abstract-extraction-on-a-private-host), authorized reviewers can choose **Process abstracts → With the server**. Check the selected papers and the operator's data policy before consenting and choosing **Send and extract**. The server receives one abstract and source ID per request. Its local model receives the abstract alone. The server checks that each suggestion uses words from the cited passage. Review the context and save the entries you approve. This action does not create or update a server project. Server extraction is disabled by default and unavailable in the public demo.
+
+### Save and share a review
+
+| Download | What it contains |
+| --- | --- |
+| **Download project** | Editable, unencrypted `.bibmeded` file with all source copies, filenames, notes, exclusions and saved evidence. Keep it private. |
+| **Export evidence CSV** | Matching included papers across all pages, recorded values and any linked passages. Raw imported notes stay in the project. |
+| **Export references** | Cleaned RIS or BibTeX for all included references. The export omits the private research notes. |
+
+Saved entries and filters remain in memory during Back and Forward navigation within the app. Download before reloading or closing the tab. Server backups do not cover the open tab or your local downloads. Keep original exports and record the database names, dates and search terms separately.
+
+**Older RIS imports.** If a private note contained indented lines resembling RIS tags, an older importer could have mistaken them for public metadata. Check the abstract, authors and keywords before sharing or processing the paper. Keep a backup and reimport affected records from the original RIS in a separate review. Reopening an existing project cannot recover the original field boundaries.
+
+**Project compatibility.** The research workspace preview opens versions 1 through 4 and saves version 4. Version 3 keeps manual evidence. Version 4 also stores the location of each approved passage in its original abstract. An earlier app may reject a newer file. Keep your original project. Notes omitted by an older importer require the original reference export.
 
 **Self-hosted updates.** Update the web app, API and workers together before importing database files. Scopus and Web of Science index terms use the new `index_keyword` type, which older workers cannot read. Existing database tables need no changes.
 
-**Server projects.** On a [writable self-hosted instance](deploy.md#quick-start), **Create server project** is available for a fresh import before screening. Confirming sends all valid parsed records to your configured API for deduplication and storage. The server keeps first-copy metadata and per-format counts. The source labels describe imported files. Keep the original search details separately. Original files, filenames and local projects stay on your device.
+**Server projects.** On a [writable self-hosted instance](deploy.md#quick-start), **Create server project** is available for a fresh import before screening, duplicate decisions or research entries. Confirming sends the parsed bibliographic records, including abstracts, to your configured API for deduplication and storage. The server keeps first-copy metadata and per-format counts. The source labels describe imported files. Keep the original search details separately. Original files, filenames, imported annotations and research notes stay on your device.
 
 ## Features
 
@@ -71,7 +104,7 @@ The screens below show the main steps of the workflow, from search to analysis.
 
 ### Dashboard analysis and search pipeline
 
-The search page builds and previews the query, the results page shows PRISMA flow counts and screening, and the dashboard visualizes bibliometric indicators. Every screenshot and the README walkthrough come from the bundled synthetic sample project (13 records, 1 duplicate removed, 1 excluded, 11 analysed), captured from the [local read-only demo](deploy.md#run-the-demo-locally) (`docker compose -f docker-compose.demo.yml up`), so you can reproduce them exactly.
+The search page builds and previews the query, the results page shows PRISMA flow counts and screening, and the dashboard visualizes bibliometric indicators. The dashboard images and animated walkthrough come from the bundled synthetic sample project (13 records, 1 duplicate removed, 1 excluded, 11 analysed), captured from the [local read-only demo](deploy.md#run-the-demo-locally) (`docker compose -f docker-compose.demo.yml up`), so you can reproduce them exactly.
 <p align="center">
   <img src="assets/dashboard.png" alt="BibMedEd analysis overview with publication trends, top authors, network preview and most cited publications" width="48%" loading="lazy" decoding="async">
   <img src="assets/results.png" alt="BibMedEd results review with PRISMA flow counts and a publication list" width="48%" loading="lazy" decoding="async">
@@ -82,13 +115,7 @@ The search page builds and previews the query, the results page shows PRISMA flo
 
 ## Quick Start
 
-```bash
-git clone https://github.com/ata381/BibMedEd
-cd BibMedEd/bibmeded
-docker compose up
-```
-
-Open [http://localhost:3000](http://localhost:3000) and start analyzing.
+Read the [security model](deploy.md#security-model) and follow the [Docker installation steps](deploy.md#quick-start) to run your own searches. The writable application is for a trusted team on a private installation.
 
 For first-run exploration, use **Explore sample project** on the empty workspace to populate a clearly labeled synthetic corpus and test the analysis workflow end-to-end right away. The sample remains editable like any other project; delete it and load it again whenever you want to restore the bundled dataset.
 

@@ -422,13 +422,13 @@ Open an issue on GitHub with the [bug report template](https://github.com/ata381
 - how you run BibMedEd (local Docker Compose, Render, or other);
 - the output of `docker compose logs api worker` around the failure.
 
-If the API answered with an internal error (status `500`), the response body contains a `request_id`:
+For an internal error (status `500`), look for the `X-Request-ID` response header. Most routes also include a `request_id` in the response body.
 
 ```json
 {"detail": "Internal server error", "request_id": "3f9c2a1b7d4e"}
 ```
 
-Include it so the matching log lines can be found. Every other response carries the same id in its `X-Request-ID` header.
+Extraction errors omit the identifier from the body. Include the header value so the operator can locate the request. Remove credentials, abstracts, filenames and private notes from logs and screenshots before sharing them.
 
 Other routes:
 

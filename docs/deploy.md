@@ -1,12 +1,13 @@
 # Self-Hosting Guide
 
-BibMedEd runs as a set of Docker containers. You need **Docker** (with Compose) and **Git**.
+Use the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) to review exported references without installing anything. For a live search across databases or a server project for one trusted team, install the full application with Git and Docker Compose.
 
-**Never used Docker?** Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) for your OS (Mac/Windows/Linux — free for academic and non-commercial use). After installing, open Docker Desktop once so it can start its background service, then proceed with the Quick Start below. The whole BibMedEd stack runs locally inside the containers — no cloud account, no external services. Git can be installed from [git-scm.com](https://git-scm.com/downloads).
-
-**Want to look around before installing anything?** Read the [end-to-end case study](case-study.md) — it walks through a real research question with screenshots and a sample methodology log so you can decide if BibMedEd fits your workflow before committing to the install.
+!!! warning "Before starting the full stack"
+    The writable API has no built-in sign-in or project permissions. The Compose files publish ports without specifying a host address. [Docker normally binds these ports to all host interfaces](https://docs.docker.com/engine/network/port-publishing/). Opening a localhost URL in your browser does not restrict who else can connect. Use a private development machine and check the [security model](#security-model) first.
 
 ## Quick Start
+
+Install [Git](https://git-scm.com/downloads) and [Docker with Compose](https://docs.docker.com/compose/install/). Start Docker, then run the following commands in a terminal.
 
 ```bash
 git clone https://github.com/ata381/BibMedEd
@@ -14,9 +15,7 @@ cd BibMedEd/bibmeded
 docker compose up
 ```
 
-After the containers finish starting (usually 30-60 seconds the first time), open [http://localhost:3000](http://localhost:3000) — that's BibMedEd. The interactive API docs are at [http://localhost:8000/docs](http://localhost:8000/docs).
-
-This starts five services:
+Open [localhost:3000](http://localhost:3000) when the services are ready. The interactive API reference is at [localhost:8000/docs](http://localhost:8000/docs). The default command loads the development override. For an editable example, choose **Explore sample project**.
 
 | Service | Port | Description |
 |---------|------|-------------|
@@ -30,16 +29,30 @@ The database schema is created automatically on first startup.
 
 ## Security model
 
-!!! warning "BibMedEd has no built-in authentication"
-    BibMedEd is designed as a **single-tenant, self-hosted** tool for one research team — there is no login, no user accounts, and no per-project access control anywhere in the API. Every endpoint (list projects, run searches, read or export publications, bulk-exclude records, delete a project) trusts the numeric ID in the URL with no notion of an "owner." That's a reasonable tradeoff for a tool that runs on `localhost` or inside a lab's private network, but it means **anyone who can reach the API has full read/write access to every project** — including via the [one-click "Deploy to Cloud" button](https://github.com/ata381/BibMedEd#deploy-to-cloud), which provisions a publicly reachable `*.onrender.com` URL by default with no credentials required.
+Anyone who can reach the writable API can read, alter, export or delete every project on that instance. Reviewer labels record decisions but do not authenticate a person. Keep unrelated teams on separate installations.
 
-    Before exposing BibMedEd to the public internet, do one of the following:
+For local use, check the host's network exposure before importing real material. To restrict published ports to the host, replace each port mapping in your local Compose configuration with a loopback binding, for example `127.0.0.1:8000:8000`. Apply this to all four published ports. Use `docker compose config` to check the effective configuration locally and avoid sharing its output because it can contain credentials.
 
-    - **Keep it private (recommended)** — run it on `localhost` or inside a VPN/private network, which is the default `docker compose up` setup. Don't forward ports 3000/8000 to the public internet.
-    - **Restrict by IP** — Render's [Inbound IP Rules](https://render.com/docs/inbound-ip-rules) (Scale/Enterprise plans) let you allowlist your lab's IP range for the `bibmeded-api` and `bibmeded-frontend` web services so only your team can reach them.
-    - **Put an auth proxy in front** — add HTTP basic auth with a reverse proxy such as [Caddy's `basicauth` directive](https://caddyserver.com/docs/caddyfile/directives/basicauth) or nginx's `auth_basic`, so every request needs a shared password before it reaches BibMedEd.
+## Private team hosting
 
-    Treat an unprotected BibMedEd deployment the same way you'd treat an admin panel with no login screen — because that's exactly what it is.
+The operator is responsible for access, updates, backups and recovery. No managed BibMedEd subscription is currently available.
+
+- Use a separate deployment, database, broker, secrets and backups for each trusted team. Replace the development credentials. Keep PostgreSQL, Redis and the worker private.
+- Put the application behind an authenticated HTTPS gateway or a controlled private network. Protect the frontend **and** every API route, including downloads, API documentation and WebSockets. Prevent direct access that could bypass the gateway. Everyone admitted to one writable installation can access all its projects.
+- Build the frontend with a browser-reachable `NEXT_PUBLIC_API_URL`. The default `http://localhost:8000` refers to each visitor's computer. For a single public origin, set this build argument to the origin and route `/api/` to FastAPI behind the same access checks. Verify the browser calls the intended API. Runtime variables alone cannot change a compiled bundle.
+- Use the compiled frontend, apply database migrations, monitor the worker and test a database restore before relying on the installation. Verify signed-out users cannot open a project or download a report.
+- Explain backup coverage. Browser review notes live in the user's downloaded `.bibmeded` file. Backing up the server database does not preserve those files.
+
+## Render Blueprints
+
+The two configurations serve different purposes.
+
+| File | Intended use | Limits |
+| --- | --- | --- |
+| [`render.yaml`](https://github.com/ata381/BibMedEd/blob/master/render.yaml) | Historical full-stack example | Unverified. The requested free worker is unavailable. Free PostgreSQL expires after 30 days. The browser API address still needs verification. |
+| [`deploy/render-demo.yaml`](https://github.com/ata381/BibMedEd/blob/master/deploy/render-demo.yaml) | Disposable read-only example | Two web services with synthetic data. Never connect this demo to a research database. |
+
+See [Render's free instance limits](https://render.com/docs/free). Its [Blueprint specification](https://render.com/docs/blueprint-spec) defines the referenced service host as a private network name. Follow [issue #93](https://github.com/ata381/BibMedEd/issues/93) for browser connectivity. Review [queue persistence and eviction](https://render.com/docs/key-value) before running Celery on a managed Redis-compatible service.
 
 ## Optional abstract extraction on a private host
 
@@ -84,6 +97,11 @@ Use the compatible review workspace with `NEXT_PUBLIC_AI_EXTRACTION=true` at
 frontend build time only after the backend is ready. This public flag only
 controls visibility. The browser sends the request to its own origin even
 when the main API uses a different base URL. Keep the Pages build flag unset.
+
+The supplied frontend Dockerfile exposes only `NEXT_PUBLIC_API_URL` as a
+public API build argument. The default Compose configuration does not pass
+the extraction settings to the API. Editing `.env` alone cannot enable both
+parts of this feature. Keep the bearer credential out of all frontend builds.
 
 ### Same-origin proxy example
 
@@ -162,7 +180,7 @@ restart the API to withdraw access.
 
 To run a copy with the read-only backend, use the instructions below.
 
-Setting `BIBMEDED_READ_ONLY=true` turns an instance into a public demo that visitors can explore without installing anything, and that they cannot change.
+Set `BIBMEDED_READ_ONLY=true` on a separate demo instance containing only synthetic data. Visitors can read every project in that database. They can still edit a browser review locally.
 
 When the flag is on:
 
@@ -185,7 +203,7 @@ docker compose -f docker-compose.demo.yml up --build
 
 Open <http://localhost:3100> (API docs at <http://localhost:8100/docs>). The API seeds the bundled synthetic sample into a disposable SQLite file inside the container on every start. The ports differ from the main `docker-compose.yml`, so both stacks can run side by side. Stop and discard everything with `docker compose -f docker-compose.demo.yml down -v`.
 
-### Host a free public demo on Render
+### Host a read-only demo on Render
 
 `deploy/render-demo.yaml` is a separate Blueprint (the root `render.yaml` is for self-hosting and does not create demo services). It defines two free web services and no database, Redis or worker.
 
@@ -207,7 +225,7 @@ Run the demo against its **own database** — never point a read-only instance a
     Read-only mode stops mutation and outbound calls; it does not make a public instance hardened.
 
     - **Denial of service.** Every read still hits the database, and `/export/bundle` builds a zip in memory. Put a reverse proxy or CDN in front with a per-IP rate limit (for example nginx `limit_req zone=bibmeded burst=20` at around 5 requests/second, or Caddy's `rate_limit`, or Cloudflare rate-limiting rules), plus request-size and timeout limits.
-    - **No rate limiting in BibMedEd itself.** The application does not throttle clients; that has to happen at the proxy.
+    - **Public demo limits.** Apply rate limits to public routes at the proxy. The optional private extraction endpoint has its own per-worker quota, which does not protect public routes.
     - **Everything in the database is public.** Only seed demo data.
     - **Interactive API docs remain available** at `/docs`. "Try it out" on a write endpoint just returns `403`, but you can hide the docs at the proxy if you prefer.
     - **Configuration mistakes.** The flag defaults to `false`; if the environment variable is missing the instance is fully writable. A misspelled `BIBMEDED_*` name is logged as a warning at startup, but the deploy smoke check above is the real safeguard.
@@ -235,7 +253,7 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | `bibmeded` | Database password |
 | `POSTGRES_DB` | `bibmeded` | Database name |
 
-All defaults work out of the box — no `.env` file is required. `docker-compose.yml` passes the `BIBMEDED_*` source settings above into both the `api` and `worker` containers; `BIBMEDED_READ_ONLY` goes to the `api` only. PubMed workers use a shared Redis budget per NCBI API key, with one shared bucket for searches without a key. Search and fetch requests both draw from that budget, regardless of worker concurrency. Configure all workers sharing a key to use the same Redis and rate. Redis failure stops outbound PubMed requests rather than reverting to independent limits. The methodology step and export record the rate and shared scope. Standalone CLI searches keep local pacing and must be coordinated separately with other tools using the same key or network.
+Local development can start without an `.env` file. Replace the default credentials before a team deployment. `docker-compose.yml` passes the `BIBMEDED_*` source settings above into both the `api` and `worker` containers; `BIBMEDED_READ_ONLY` goes to the `api` only. PubMed workers use a shared Redis budget per NCBI API key, with one shared bucket for searches without a key. Search and fetch requests both draw from that budget, regardless of worker concurrency. Configure all workers sharing a key to use the same Redis and rate. Redis failure stops outbound PubMed requests rather than reverting to independent limits. The methodology step and export record the rate and shared scope. Standalone CLI searches keep local pacing and must be coordinated separately with other tools using the same key or network.
 
 ## Stopping
 
@@ -245,14 +263,12 @@ docker compose down
 
 ## Resetting the Database
 
-To wipe all data and start fresh:
+**This permanently deletes the PostgreSQL data volume.** Back up the database first. For a disposable development instance, run the following commands.
 
 ```bash
 docker compose down -v
 docker compose up
 ```
-
-The `-v` flag removes the PostgreSQL data volume.
 
 ## Development Setup
 
@@ -261,11 +277,10 @@ For contributors, the `docker-compose.override.yml` file automatically enables:
 - Hot-reload on Python file changes
 - Source code volume mounts
 
-To disable dev mode (e.g., for local production testing), rename or remove the override file:
+To test the compiled app locally without loading the development override, specify the base file explicitly. The published ports and development credentials still need attention before any network deployment.
 
 ```bash
-mv docker-compose.override.yml docker-compose.override.yml.bak
-docker compose up --build
+docker compose -f docker-compose.yml up --build
 ```
 
 ## Health Check
@@ -296,4 +311,4 @@ services:
       retries: 3
 ```
 
-Every API response includes an `X-Request-ID` header (auto-generated unless the client supplies one). When filing a bug, include this id so logs can be correlated end-to-end.
+Use the `X-Request-ID` response header when reporting an API problem. Extraction requests always receive a new identifier. Other routes may reuse a valid client-supplied identifier.
