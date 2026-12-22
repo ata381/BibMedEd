@@ -4,8 +4,8 @@ BibMedEd is an open-source tool for literature reviews and bibliometric analysis
 
 | If you need to… | Try this |
 | --- | --- |
-| Review an export from a database or reference manager | [Import files in the browser](index.md#import-references), check duplicate copies and compare abstracts that share subject terms. |
-| Keep the evidence for a claim close to the paper | In the [research workspace](index.md#compare-evidence), add findings with page or section references. Compare participants, outcomes and timing before drawing conclusions. |
+| Review an export from a database or reference manager | [Import files in the browser](guide.md#import-references), check duplicate copies and compare abstracts that share subject terms. |
+| Keep the evidence for a claim close to the paper | In the [research workspace](guide.md#compare-evidence), add findings with page or section references. Compare participants, outcomes and timing before drawing conclusions. |
 | Search across sources and document screening | [Run a private installation](deploy.md#quick-start). Search PubMed, OpenAlex, Crossref, Semantic Scholar, Lens.org and Europe PMC. Keep queries, screening decisions and counts together. |
 | Prepare a manuscript | [Explore the sample review](sample-review.md). Download the methods log, PRISMA flow diagram, BIBLIO worksheet and PRISMA-S appendix. Verify every count and complete any missing reporting details. |
 
@@ -24,6 +24,6 @@ In the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/), choo
 
 ## Hosting and access
 
-The [MIT license](https://github.com/ata381/BibMedEd/blob/master/LICENSE) covers the software. The browser workspace is free and uses downloaded files for persistence. There is no hosted account or subscription to sign up for. A lab running the full stack is responsible for controlling access, operating the services and backing up its data. Review the [security model](deploy.md#security-model) before sharing an installation.
+The [MIT license](https://github.com/ata381/BibMedEd/blob/master/LICENSE) covers the software. The browser workspace is free and saves reviews as downloaded files. You can [self-host](deploy.md#quick-start) or [join the waitlist for paid managed hosting](hosting.md). Review the [security model](deploy.md#security-model) before sharing an installation.
 
 See the [case study](case-study.md) for a worked example and the [roadmap](https://github.com/ata381/BibMedEd/blob/master/ROADMAP.md) for future work.

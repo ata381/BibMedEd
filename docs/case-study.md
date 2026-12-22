@@ -5,7 +5,7 @@
 
 > A worked example showing how a medical-education researcher could use BibMedEd to go from a research question to a deduplicated dataset, six analyses, two network visualisations, and a PRISMA-ready methodology log.
 
-This case study uses a plausible research question — *"How has AI been integrated into undergraduate medical-education curricula over the last decade?"* — and walks through every step you would actually run. Screenshots correspond to the UI shown on the [home page tour](index.md#user-interface-tour).
+This case study uses a plausible research question — *"How has AI been integrated into undergraduate medical-education curricula over the last decade?"* — and walks through every step you would actually run. Screenshots correspond to the UI shown on the [review guide tour](guide.md#user-interface-tour).
 
 ## 1. Frame the research question
 

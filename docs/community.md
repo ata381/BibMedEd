@@ -4,7 +4,7 @@ BibMedEd grows through two kinds of participation: researchers testing it on rea
 
 ## Try it on a research workflow
 
-Start with the bundled synthetic project if you want to explore the analyses without querying an external database. From an empty workspace, choose **Explore sample project** to open a populated, editable project with publication, author, country, keyword, and citation data.
+Open the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) and check one fictional finding against its source. Choose **Try an example** to practice or **Choose files** to bring your own reference exports. The [PRISMA demo](sample-review.md) shows a separate screening and reporting workflow.
 
 If you try BibMedEd on a real topic, share what worked and what blocked you in [GitHub Discussions](https://github.com/ata381/BibMedEd/discussions). Useful feedback includes:
 

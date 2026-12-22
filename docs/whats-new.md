@@ -4,7 +4,7 @@
 
 The [review workspace](https://ata381.github.io/BibMedEd/demo/import/) shows two fictional studies and the abstract passages behind their findings. You can practice with a prepared draft or bring your own reference exports. The [PRISMA demo](sample-review.md) remains a separate read-only tour of screening and reports.
 
-After you save a finding, **See in matrix** takes you to its row. Use **Edit study** to add the study details. [Download the project](index.md#save-and-share-a-review) to reopen it later. These browser changes do not require a Python installation.
+After you save a finding, **See in matrix** takes you to its row. Use **Edit study** to add the study details. [Download the project](guide.md#save-and-share-a-review) to reopen it later. These browser changes do not require a Python installation.
 
 ## BibMedEd 0.4
 
@@ -43,7 +43,7 @@ Celery task names are now `bibmeded.workers.tasks.*`. Drain queued tasks before 
 
 ## A redesigned interface
 
-The frontend has a new journal-editorial look, and the redesign includes WCAG 2.2 accessibility fixes ([#75](https://github.com/ata381/BibMedEd/pull/75)). The screenshots on the [home page](index.md#user-interface-tour) show the new interface with the bundled sample corpus.
+The frontend has a new journal-editorial look, and the redesign includes WCAG 2.2 accessibility fixes ([#75](https://github.com/ata381/BibMedEd/pull/75)). The screenshots on the [review guide](guide.md#user-interface-tour) show the new interface with the bundled sample corpus.
 
 ## Show a project without letting anyone change it
 
@@ -64,7 +64,7 @@ SQLAlchemy 2.1 changed the default driver for bare `postgresql://` URLs to psyco
 
 ## Try it or help shape it
 
-- Follow the [quick start](index.md#quick-start) and choose **Explore sample project**.
+- Follow the [quick start](guide.md#quick-start) and choose **Explore sample project**.
 - Read the [end-to-end case study](case-study.md).
 - Share a real workflow or question in [GitHub Discussions](https://github.com/ata381/BibMedEd/discussions).
 - Claim a focused task from the [good first contributions list](https://github.com/ata381/BibMedEd/blob/master/GOOD_FIRST_ISSUES.md).
