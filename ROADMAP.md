@@ -2,9 +2,10 @@
 
 A living document. Items move up and down as the community contributes adapters and bug reports.
 
-## Research workspace preview
+## Research workspace
 
-- The preview includes browser notes, a paper-by-paper evidence matrix and optional extraction on device or on a private server. Researchers check each passage and save approved entries locally. Server extraction is off by default. The integration uses a simulated model in testing. Accuracy and the real installation’s reviewer access controls still need evaluation.
+- The browser workspace supports research notes, a paper-by-paper evidence matrix and optional extraction on device or on a private server. Researchers check each passage and save approved entries locally. Server extraction is off by default.
+- Next, compare manual and assisted reviews on previously unseen papers with medical education researchers. Check missing outcomes, misclassified results, edits and review time. Test each installation’s model and access controls before using it with private material.
 - A hosted service is under consideration. Authentication, usage limits, data handling, extraction quality and operating costs need validation before any paid offer.
 
 ## Merged since 0.4.0 (unreleased)

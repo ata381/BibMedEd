@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, ConfirmDialog, Icon } from "@/components/ui";
-import { columns, passageLabel, passageText, type EvidenceRow } from "@/lib/evidence";
+import { passageLabel, passageText, statusLabels, studyOutcomes, termKey, type EvidenceRow } from "@/lib/evidence";
 import {
-  findingsFit, MAX_FINDING, MAX_LOCATION, MAX_STUDY_FIELD, MAX_THEME,
-  type EvidenceSpan, type Finding, type ReviewProject, type StudyDetails,
+  findingsFit, MAX_FINDING, MAX_LOCATION, MAX_OUTCOMES, MAX_STUDY_FIELD, MAX_THEME,
+  type EvidenceSpan, type Finding, type ReviewProject, type StudyDetails, type StudyOutcome,
 } from "@/lib/project-types";
 
 export type EditorTarget = {
@@ -14,6 +14,22 @@ export type EditorTarget = {
 };
 
 export type Edit = (target: EditorTarget) => void;
+
+export function studyFlags(row: EvidenceRow, except?: string) {
+  const planned = row.studies.some(s => s.recordId !== except && s.status === "planned");
+  const reported = row.studies.some(s => s.recordId !== except && (s.status === "reported" || s.conclusion)) ||
+    row.findings.some(f => f.recordId !== except && f.support);
+  return { planned, reported };
+}
+
+function plannedStudy(row: EvidenceRow, sourceId: string) {
+  const copy = row.studies.find(s => s.recordId === sourceId);
+  if (copy?.status) return copy.status === "planned";
+  const flags = studyFlags(row);
+  return flags.planned && !flags.reported;
+}
+
+const outcomeField = (index: number) => index ? "outcome " + (index + 1) : "outcome";
 
 function newId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
@@ -60,6 +76,13 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
   const record = source.record;
   const prior = row.studies.find(s => s.recordId === sourceId);
   const study = kind === "study";
+  const note = plannedStudy(row, sourceId);
+  const entry = note ? "note" : "finding";
+  const previousOutcomes = prior ? studyOutcomes(prior) : [];
+  const otherOutcomes = row.studies.filter(s => s.recordId !== sourceId).flatMap(studyOutcomes);
+  const availableSlots = MAX_OUTCOMES - otherOutcomes.length;
+  const [outcomeCount, setOutcomeCount] = useState(Math.max(availableSlots > 0 ? 1 : 0, previousOutcomes.length));
+  const [status, setStatus] = useState<string>(prior?.status ?? "");
   const dialog = useRef<HTMLDialogElement>(null);
   const initialDraft = useRef("");
   const [discard, setDiscard] = useState(false);
@@ -71,7 +94,7 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
     const trigger = document.activeElement;
     initialDraft.current = draftSnapshot(current);
     current.showModal();
-    current.querySelector("textarea")?.focus({ preventScroll: true });
+    current.querySelector<HTMLElement>("select, textarea")?.focus({ preventScroll: true });
     return () => {
       current.close();
       if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
@@ -99,15 +122,58 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
     const next = { ...project };
     if (study) {
       const details: StudyDetails = { recordId: sourceId };
-      for (const key of columns) {
+      if (status === "planned" || status === "reported") {
+        details.status = status;
+        const link = keepLink("status", prior?.support?.status, status !== prior?.status);
+        if (link) (details.support ??= {}).status = link;
+      }
+      for (const key of ["methods", "population", "conclusion"] as const) {
         const input = value(key);
         if (!input) continue;
         details[key] = input;
         const link = keepLink(key, prior?.support?.[key], input !== prior?.[key]);
         if (link) (details.support ??= {})[key] = link;
       }
-      if (!removing && !columns.some(k => details[k])) {
-        setError("Enter a method, population or outcome.");
+      const outcomes: StudyOutcome[] = [];
+      for (let i = 0; i < outcomeCount; i++) {
+        const field = outcomeField(i);
+        const text = value(field);
+        if (!text) continue;
+        const previous = previousOutcomes[i];
+        const support = keepLink(field, previous?.support, text !== previous?.text);
+        outcomes.push(support ? { text, support } : { text });
+      }
+      const repeatsCopy = outcomes.some(o => !previousOutcomes.some(p => termKey(p.text) === termKey(o.text)) &&
+        otherOutcomes.some(p => termKey(p.text) === termKey(o.text)));
+      if (!removing && (repeatsCopy || new Set(outcomes.map(o => termKey(o.text))).size !== outcomes.length)) {
+        setError("Each outcome must be distinct. Include the timing or clear repeated entries.");
+        return;
+      }
+      if (outcomes.length) {
+        const [first, ...extra] = outcomes;
+        details.outcome = first.text;
+        if (first.support) (details.support ??= {}).outcome = first.support;
+        if (extra.length) details.extraOutcomes = extra;
+      }
+      if (!removing && details.status === "planned") {
+        if (details.conclusion) {
+          setError("A planned study cannot have a results conclusion. Clear the conclusion or change the study status.");
+          return;
+        }
+        if (row.findings.some(f => f.recordId === sourceId && f.support)) {
+          setError("This source has linked findings. Check them before marking the study as planned. Unlink a passage only if it belongs to a note.");
+          return;
+        }
+      }
+      const other = studyFlags(row, sourceId);
+      if (!removing && ((other.reported && details.status === "planned" && prior?.status !== "planned") ||
+          (other.planned && (details.status === "reported" || details.conclusion) &&
+            prior?.status !== "reported" && !prior?.conclusion))) {
+        setError("Another copy has a conflicting study status or result. Review the source copies before saving.");
+        return;
+      }
+      if (!removing && Object.keys(details).length === 1) {
+        setError("Choose a study status or enter study details." + (prior ? " Use Remove to clear the study." : ""));
         return;
       }
       next.studies = project.studies.filter(s => s.recordId !== sourceId);
@@ -115,7 +181,7 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
     } else {
       const text = value("note");
       if (!removing && !text) {
-        setError("Enter a note or finding.");
+        setError(note ? "Enter a note." : "Enter a note or finding.");
         return;
       }
       const updated: Finding = {
@@ -135,7 +201,7 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
       setError("The review can hold 10,000 findings and two million characters. Shorten or remove an entry.");
       return;
     }
-    onSave(next, (study ? "Study details" : "Finding") + (removing ? " removed" : " saved") + " for paper " + row.number);
+    onSave(next, (study ? "Study details" : note ? "Note" : "Finding") + (removing ? " removed" : " saved") + " for paper " + row.number);
   }
 
   return <>
@@ -145,7 +211,7 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
         <div>
           <div className="eyebrow text-primary">Paper {row.number} · Source {sourceId}</div>
           <h2 className="mt-1 text-2xl leading-tight" id="editor-heading">
-            {study ? "Study details" : finding ? "Edit finding" : "Add finding"}
+            {study ? "Study details" : (finding ? "Edit " : "Add ") + entry}
           </h2>
           <p className="mt-2 font-semibold [overflow-wrap:anywhere]">{record.title}</p>
           <p className="text-sm text-on-surface-muted [overflow-wrap:anywhere]">
@@ -159,22 +225,68 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
             {record.notes?.map((text, i) => <p key={i} className="whitespace-pre-wrap pb-3"><strong>Imported note · </strong>{text}</p>)}
           </details>
         ) : <p className="text-sm text-on-surface-muted">No abstract supplied. Check the original paper for details.</p>}
-        {(study ? prior?.support : finding?.support) && <p className="text-sm text-on-surface-muted">
+        {(study ? prior?.support || previousOutcomes.some(o => o.support) : finding?.support) && <p className="text-sm text-on-surface-muted">
           Check that each passage still supports your edits. Unlink it if the meaning changes.
         </p>}
-        {study ? columns.map(key => (
-          <div key={key}>
-            <label className="block text-sm font-semibold">
-              {key[0].toUpperCase() + key.slice(1)}
-              <textarea name={key} rows={2} defaultValue={prior?.[key]} maxLength={MAX_STUDY_FIELD}
-                className="field mt-1 block font-normal"
-                placeholder={{ methods: "How was the study conducted?", population: "Who took part?", outcome: "What was measured and when?" }[key]} />
-            </label>
-            <SourcePassage row={row} id={sourceId} span={prior?.support?.[key]} field={key} editable />
-          </div>
-        )) : (
+        {study ? (
           <>
-            <label className="block text-sm font-semibold">Note or finding
+            <div>
+              <label className="block text-sm font-semibold">Study status
+                <select name="status" value={status} onChange={event => setStatus(event.target.value)} className="field mt-1 block font-normal">
+                  <option value="">Unknown</option>
+                  <option value="planned">{statusLabels.planned} (protocol)</option>
+                  <option value="reported">{statusLabels.reported}</option>
+                </select>
+              </label>
+              {status === "planned" && <p className="mt-1 text-sm text-on-surface-muted">
+                Record planned measures here. Use notes to track questions about the protocol.
+              </p>}
+              <SourcePassage row={row} id={sourceId} span={prior?.support?.status} field="status" editable />
+            </div>
+            {(["methods", "population"] as const).map(key => (
+              <div key={key}>
+                <label className="block text-sm font-semibold">
+                  {key === "methods" ? "Methods" : "Population"}
+                  <textarea name={key} rows={2} defaultValue={prior?.[key]} maxLength={MAX_STUDY_FIELD}
+                    className="field mt-1 block font-normal"
+                    placeholder={key === "methods" ? "What design and methods did the authors use?" : "Who took part or was eligible?"} />
+                </label>
+                <SourcePassage row={row} id={sourceId} span={prior?.support?.[key]} field={key} editable />
+              </div>
+            ))}
+            <div className="space-y-2">
+              <p id="outcome-help" className="text-sm text-on-surface-muted">
+                {outcomeCount ? "Record each measure with its time point. Clear an outcome to remove it when you save."
+                  : "This paper already has three outcomes. Edit the source copies to change them."}
+              </p>
+              {Array.from({ length: outcomeCount }, (_, index) => {
+                const field = outcomeField(index);
+                return <div key={field}>
+                  <label className="block text-sm font-semibold">
+                    {index ? "Outcome " + (index + 1) : "Outcome"}
+                    <textarea name={field} rows={2} defaultValue={previousOutcomes[index]?.text}
+                      maxLength={MAX_STUDY_FIELD} className="field mt-1 block font-normal" aria-describedby="outcome-help"
+                      autoFocus={index > 0 && index >= previousOutcomes.length}
+                      placeholder="What was measured and when?" />
+                  </label>
+                  <SourcePassage row={row} id={sourceId} span={previousOutcomes[index]?.support} field={field} editable />
+                </div>;
+              })}
+              {outcomeCount < availableSlots && <Button variant="outline" size="sm" leadingIcon="plus"
+                onClick={() => setOutcomeCount(count => count + 1)}>Add outcome</Button>}
+            </div>
+            <div>
+              <label className="block text-sm font-semibold">Authors’ conclusion
+                <textarea name="conclusion" rows={3} defaultValue={prior?.conclusion} maxLength={MAX_STUDY_FIELD}
+                  className="field mt-1 block font-normal" placeholder={status === "planned" ? "Leave blank for a protocol." : "What did the authors conclude about the results?"} />
+              </label>
+              <SourcePassage row={row} id={sourceId} span={prior?.support?.conclusion} field="conclusion" editable />
+            </div>
+          </>
+        ) : (
+          <>
+            {note && <p className="text-sm text-on-surface-muted">This paper describes a planned study. Save your observations as notes.</p>}
+            <label className="block text-sm font-semibold">{note ? "Note" : "Note or finding"}
               <textarea name="note" rows={4} defaultValue={finding?.text} maxLength={MAX_FINDING}
                 className="field mt-1 block font-normal" placeholder="What should you remember about this paper?" />
             </label>
@@ -195,47 +307,53 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
         )}
         <p className="text-sm text-on-surface-muted">Download the project to keep your work after closing this tab.</p>
         {error && <p role="alert" className="text-danger">{error}</p>}
-        {removing && <p role="alert" className="font-semibold">Remove {study ? "these study details" : "this finding"} from this project?</p>}
+        {removing && <p role="alert" className="font-semibold">Remove {study ? "these study details" : "this " + entry} from this project?</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">
           {!removing && (finding || (study && prior)) && (
             <Button className="mr-auto" variant="ghost" leadingIcon="trash" onClick={() => setRemoving(true)}>Remove</Button>
           )}
           <Button variant="outline" onClick={cancel}>Cancel</Button>
           <Button variant={removing ? "danger" : "primary"} type="submit">
-            {removing ? "Confirm removal" : study ? "Save study" : "Save finding"}
+            {removing ? "Confirm removal" : study ? "Save study" : "Save " + entry}
           </Button>
         </div>
       </form>
     </dialog>
     <ConfirmDialog open={discard} tone="danger" title="Discard unsaved changes?"
-      description={study ? "Your edits to the study details will be lost." : "Your edits to this finding will be lost."}
+      description={study ? "Your edits to the study details will be lost." : "Your edits to this " + entry + " will be lost."}
       cancelLabel="Keep editing" confirmLabel="Discard changes" onCancel={() => setDiscard(false)} onConfirm={onClose} />
   </>;
 }
 
 export function Findings({ row, edit }: { row: EvidenceRow; edit: Edit }) {
-  return row.findings.map((finding, i) => (
-    <div key={finding.id} className="my-2 border-l-2 border-primary pl-3 text-sm [overflow-wrap:anywhere]">
-      <p className="whitespace-pre-wrap text-base">{finding.quote ? <q>{finding.text}</q> : finding.text}</p>
-      <SourcePassage row={row} id={finding.recordId} span={finding.support} field={"finding " + (i + 1)} />
-      <div className="flex flex-wrap items-center gap-x-3 text-on-surface-muted">
-        {finding.theme && <span className="font-semibold text-primary">{finding.theme}</span>}
-        {finding.location && <span>{finding.location}</span>}
-        {row.group.members.length > 1 && <span>Source {finding.recordId}</span>}
-        <button type="button" className="text-primary underline underline-offset-2"
-          onClick={() => edit({ row, sourceId: finding.recordId, kind: "finding", finding })}>
-          Edit finding<span className="sr-only"> {i + 1} for {row.group.record.title}</span>
-        </button>
+  const flags = studyFlags(row);
+  const plannedCopies = new Set(row.studies.filter(s => s.status === "planned").map(s => s.recordId));
+  return row.findings.map((finding, i) => {
+    const note = plannedCopies.has(finding.recordId) || (flags.planned && !flags.reported);
+    return (
+      <div key={finding.id} className="my-2 border-l-2 border-primary pl-3 text-sm [overflow-wrap:anywhere]">
+        {note && <p className="text-xs font-semibold text-on-surface-muted">Protocol note</p>}
+        <p className="whitespace-pre-wrap text-base">{finding.quote ? <q>{finding.text}</q> : finding.text}</p>
+        <SourcePassage row={row} id={finding.recordId} span={finding.support} field={"finding " + (i + 1)} />
+        <div className="flex flex-wrap items-center gap-x-3 text-on-surface-muted">
+          {finding.theme && <span className="font-semibold text-primary">{finding.theme}</span>}
+          {finding.location && <span>{finding.location}</span>}
+          {row.group.members.length > 1 && <span>Source {finding.recordId}</span>}
+          <button type="button" className="text-primary underline underline-offset-2"
+            onClick={() => edit({ row, sourceId: finding.recordId, kind: "finding", finding })}>
+            {note ? "Edit note" : "Edit finding"}<span className="sr-only"> {i + 1} for {row.group.record.title}</span>
+          </button>
+        </div>
       </div>
-    </div>
-  ));
+    );
+  });
 }
 
 export function AddFinding({ row, edit, sourceId = row.group.preferredId }: { row: EvidenceRow; edit: Edit; sourceId?: string }) {
   return (
     <button className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
       onClick={() => edit({ row, kind: "finding", sourceId })}>
-      <Icon name="plus" size={16} />Add finding<span className="sr-only"> for {row.group.record.title}{sourceId !== row.group.preferredId && " copy " + sourceId}</span>
+      <Icon name="plus" size={16} />{plannedStudy(row, sourceId) ? "Add note" : "Add finding"}<span className="sr-only"> for {row.group.record.title}{sourceId !== row.group.preferredId && " copy " + sourceId}</span>
     </button>
   );
 }

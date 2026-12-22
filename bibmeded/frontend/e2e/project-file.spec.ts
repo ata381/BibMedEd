@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFiles } from "../src/app/import/files";
+import { evidenceCsv, evidenceRows, searchText, studyOutcomes } from "../src/lib/evidence";
 import { MAX_PROJECT_BYTES, projectBlob, readProject, recordAbstract } from "../src/lib/project-file";
 import {
   emptyProject, findingsFit, MAX_FINDING, MAX_FINDINGS, MAX_INPUT_BYTES, MAX_LOCATION,
@@ -100,7 +101,7 @@ test("rejects malformed, oversized and incompatible projects without quoting pri
   }
   await expect(readProject(new File([privateValue], "bad"))).rejects.toThrow("Invalid project");
   await expect(readProject(new File([new Uint8Array([0xff])], "bad"))).rejects.toThrow("Invalid project");
-  await expect(readProject({ size: MAX_PROJECT_BYTES + 1 } as File)).rejects.toThrow(/106 MiB/);
+  await expect(readProject({ size: MAX_PROJECT_BYTES + 1 } as File)).rejects.toThrow(/110 MiB/);
 });
 
 test("v3 keeps imported notes and manual research but cannot contain approved suggestions", async () => {
@@ -117,6 +118,86 @@ test("v3 keeps imported notes and manual research but cannot contain approved su
     { findings: [{ ...finding, support: span }] }, { studies: [{ ...study, support: { methods: span } }] },
     { findings: null }, { studies: undefined },
   ]) await expect(readProject(file({ ...legacy, ...bad }))).rejects.toThrow("Invalid project");
+});
+
+test("v4 upgrades without losing approvals or permitting fields introduced in v5", async () => {
+  const project = await collection();
+  project.sources[0].records[0].abstract = "Sleep. Less fatigue.";
+  project.studies = [{
+    recordId: "1.1", outcome: "Sleep",
+    support: { outcome: { start: 0, end: 5, origin: "server" } },
+  }];
+  project.findings = [{
+    id: "f", recordId: "1.1", text: "Less fatigue.",
+    support: { start: 7, end: 20, origin: "browser" },
+  }];
+  const legacy = { ...project, version: 4 };
+  const restored = await readProject(file(legacy));
+  expect(restored).toEqual(project);
+  expect(restored.version).toBe(5);
+  for (const patch of [{ status: "reported" }, { conclusion: "Less fatigue." }, { extraOutcomes: [{ text: "Mood" }] }]) {
+    const studies = [{ ...project.studies[0], ...patch }];
+    await expect(readProject(file({ ...legacy, studies }))).rejects.toThrow("Invalid project");
+  }
+});
+
+test("independent outcomes, status and conclusion retain their copy, search terms and CSV passages", async () => {
+  const project = await collection();
+  const abstract = "Skills at week 2. Recall at week 6. Similar scores.";
+  project.sources[0].records[0].abstract = abstract;
+  project.sources[0].size += abstract.length;
+  const result: EvidenceSpan = { start: 36, end: abstract.length, origin: "server" };
+  project.studies = [{
+    recordId: "1.1", status: "reported", outcome: "Skills at week 2.",
+    extraOutcomes: [
+      { text: "Delayed recall", support: { start: 18, end: 35, origin: "browser", edited: true } },
+      { text: "Self-confidence" },
+    ],
+    conclusion: "Comparable scores",
+    support: {
+      status: result, outcome: { start: 0, end: 17, origin: "server" }, conclusion: { ...result, edited: true },
+    },
+  }];
+  const preferred = decideReview(project, { type: "prefer", groupId: "1.1", preferredId: "2.1" });
+  const restored = await readProject(new File([projectBlob(preferred)], "outcomes.bibmeded"));
+  expect(restored).toEqual(preferred);
+  const [study] = restored.studies;
+  expect(studyOutcomes(study).map(o => o.text)).toEqual(["Skills at week 2.", "Delayed recall", "Self-confidence"]);
+  const rows = evidenceRows(resolveProject(restored).groups, restored.findings, restored.studies);
+  for (const term of ["delayed recall", "self-confidence", "comparable scores", "results reported"]) {
+    expect(searchText(rows[0])).toContain(term);
+  }
+  const csv = evidenceCsv(rows);
+  expect(csv).toContain("Source copies,Study status,Authors' conclusion,Supporting passages\r\n");
+  expect(csv).toContain("[1.1] Outcome 1 · Skills at week 2. | [1.1] Outcome 2 · Delayed recall | [1.1] Outcome 3 · Self-confidence");
+  expect(csv).toContain("[1.1] Results reported");
+  expect(csv).toContain("[1.1] Comparable scores");
+  expect(csv).toContain("[1.1] status · Reviewed AI · Server · Abstract “Similar scores.”");
+  expect(csv).toContain("[1.1] conclusion · Reviewed AI · Server · Edited · Abstract “Similar scores.”");
+  expect(csv).toContain("[1.1] Outcome 1 · Reviewed AI · Server · Abstract “Skills at week 2.”");
+  delete study.support;
+  expect(evidenceCsv(rows)).toContain("[1.1] Outcome 2 · Reviewed AI · Browser · Edited · Abstract “Recall at week 6.”");
+});
+
+test("v5 rejects invalid or duplicate outcomes, unsupported fields and results for a planned copy", async () => {
+  const project = await collection();
+  project.sources[0].records[0].abstract = "We will measure stress.";
+  const support = { start: 0, end: 7, origin: "browser" };
+  const study = { recordId: "1.1", outcome: "Stress" };
+  const extra = { text: "Communication" };
+  for (const patch of [
+    { status: "unknown" }, { status: null }, { status: "planned", conclusion: "Better results" },
+    { conclusion: " " }, { conclusion: "x".repeat(MAX_STUDY_FIELD + 1) },
+    { support: { status: support } }, { support: { conclusion: support } },
+    { outcome: undefined, extraOutcomes: [extra] },
+    ...[[], null, {}, [null], [extra, extra], [{ text: " sTress " }], [{ text: "" }], [{ text: "x".repeat(MAX_STUDY_FIELD + 1) }],
+      [extra, { text: "BP" }, { text: "Recall" }], [{ ...extra, unapproved: true }], [{ ...extra, support: null }],
+      [{ ...extra, support: { ...support, end: 100 } }]].map(extraOutcomes => ({ extraOutcomes })),
+  ]) await expect(readProject(file({ ...project, studies: [{ ...study, ...patch }] }))).rejects.toThrow("Invalid project");
+  const studies = [{ ...study, status: "planned", support: { status: support } }];
+  const note = { id: "n", recordId: "1.1", text: "Review this protocol later" };
+  await expect(readProject(file({ ...project, studies, findings: [note] }))).resolves.toMatchObject({ studies, findings: [note] });
+  await expect(readProject(file({ ...project, studies, findings: [{ ...note, support }] }))).rejects.toThrow("Invalid project");
 });
 
 test("approved values keep their exact abstract spans after changing the preferred copy and reopening", async () => {
@@ -262,6 +343,9 @@ test("findings and study details share one bounded allowance including source lo
   project.studies.push({ recordId: "1.1", methods: "x" });
   expect(findingsFit(project.findings, project.studies)).toBe(true);
   expect(projectBlob(project).size).toBeLessThan(MAX_PROJECT_BYTES);
+  project.findings[0].text = project.findings[0].text.slice(11);
+  project.studies[0] = { recordId: "1.1", outcome: "a", extraOutcomes: [{ text: "b" }, { text: "c" }], conclusion: "d", status: "reported" };
+  expect(findingsFit(project.findings, project.studies)).toBe(true);
   project.studies[0].population = "x";
   expect(findingsFit(project.findings, project.studies)).toBe(false);
   expect(() => projectBlob(project)).toThrow("Invalid project");

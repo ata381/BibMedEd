@@ -56,8 +56,8 @@ See [Render's free instance limits](https://render.com/docs/free). Its [Blueprin
 
 ## Optional abstract extraction on a private host
 
-The API can ask a local model for passages about methods, population, outcome
-and reported findings. A reviewer decides what to accept. This route never
+The API can ask a local model for study status, methods, participants,
+outcomes, findings and the authors’ conclusion. A reviewer decides what to accept. This route never
 writes to a project, runs a search or queues a job. **Disabled by default.**
 Public demos, GitHub Pages and ordinary analysis need no model or token.
 
@@ -79,7 +79,8 @@ Public demos, GitHub Pages and ordinary analysis need no model or token.
 
 ### Settings
 
-Set these variables on the API process. The default Compose stack leaves
+Supply secrets to the API process at runtime. Keep tokens out of image
+builds and public frontend variables. The default Compose stack leaves
 extraction off. A model in another container is outside the API container's
 loopback interface unless the two share a network namespace.
 
@@ -160,11 +161,15 @@ into the model prompt. An example response follows.
 ```
 
 The ID uses a source number from 1 to 50 and an entry number from 1 to
-10,000. It has no authorization role. The API accepts at most one suggestion
-each for methods, population and outcome, plus three distinct findings.
+10,000. It has no authorization role. The API accepts at most ten suggestions per paper.
+These include one each for `methods`, `population` and `conclusion`, up to three
+`outcome` entries with timing, up to three `finding` entries and one study status
+(`planned` or `reported`). The status field identifies the classification and
+its value contains the source sentence. Conflicting status labels are dropped.
+A valid `planned` marker suppresses findings and conclusions even if it arrives last.
 Each passage must match the abstract exactly within 1,000 UTF-16 units.
-Values must occur verbatim inside their supporting passages. A finding
-retains the complete selected passage to preserve context. A matching
+Values must occur verbatim inside their supporting passages. Findings, status
+and conclusions retain the complete selected passage to preserve context. A matching
 excerpt can still omit context or be classified incorrectly. Check every
 suggestion against the paper. An empty list is a valid result.
 

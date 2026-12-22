@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Button, Icon } from "@/components/ui";
-import { fieldNames, validDraft, type Suggestion } from "@/lib/extraction";
+import { fieldNames, isStatus, validDraft, type Suggestion } from "@/lib/extraction";
 import { MAX_FINDING, MAX_STUDY_FIELD } from "@/lib/project-types";
 
 type Props = {
@@ -98,11 +98,11 @@ export function SuggestionReview({ items, messages, error, onChange, save, close
       <div className="rule-b flex flex-wrap gap-x-1" role="group" aria-label="Suggested fields">
         {fields.map(i => {
           const s = items[i];
-          const multi = s.field === "finding" && fields.filter(n => items[n].field === "finding").length > 1;
+          const same = fields.filter(n => items[n].field === s.field);
           return <button key={i} aria-pressed={i === index} onClick={() => move(i)}
             className="inline-flex items-center gap-1 border-b-2 border-transparent px-1.5 text-sm font-semibold text-on-surface-muted aria-pressed:border-primary aria-pressed:text-primary sm:px-3">
             {s.decision !== "pending" && <Icon size={15} name={s.decision === "approved" ? "checkCircle" : "xCircle"}/>}
-            {fieldNames[s.field]}{multi && " " + fields.filter(n => n <= i && items[n].field === "finding").length}
+            {fieldNames[s.field]}{same.length > 1 && " " + (same.indexOf(i) + 1)}
             <span className="sr-only"> · {s.decision}</span>
           </button>;
         })}
@@ -114,9 +114,16 @@ export function SuggestionReview({ items, messages, error, onChange, save, close
             Suggested {fieldNames[field].toLowerCase()}
             <span className="font-normal capitalize text-on-surface-muted">{decision}</span>
           </label>
-          <textarea id="extraction-value" className="field block" rows={2} value={draft} aria-invalid={!valid}
+          <textarea id="extraction-value" className="field block" rows={isStatus(field) ? 1 : Math.min(7, 2 + Math.floor(draft.length / 60))}
+            value={draft} aria-invalid={!valid} readOnly={isStatus(field)}
             maxLength={field === "finding" ? MAX_FINDING : MAX_STUDY_FIELD}
             onChange={e => change(e.target.value, "pending")} />
+          {isStatus(field) && <p className="mt-2 text-sm text-on-surface-muted">
+            {field === "planned" ? "Check that the authors describe plans without reporting results." : "Check that the authors report results from this study."}
+            {" "}If this is unclear, reject the status. You can set it later in Edit study.
+          </p>}
+          {field === "outcome" && <p className="mt-2 text-sm text-on-surface-muted">Check what was measured and when. Look for other measures in the abstract.</p>}
+          {field === "conclusion" && <p className="mt-2 text-sm text-on-surface-muted">Compare the authors’ interpretation with the reported results before approving.</p>}
           {!valid && <p role="alert" className="text-sm text-danger">Enter a value or reject this suggestion.</p>}
           {draft !== item.original && <button onClick={() => change(item.original, "pending")}
             className="text-sm text-primary underline">Restore suggestion</button>}

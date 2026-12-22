@@ -21,7 +21,7 @@ Start with references you already have or explore a completed review. To run liv
 | [Web of Science](https://webofscience.zendesk.com/hc/en-us/articles/20135124532113-Search-Results) | **Plain Text File** (`.txt`) with **Full Record** | Tagged records start with `PT` and end with `ER`. Include full names, abstracts, identifiers and keywords. |
 | Reference manager | **RIS** (`.ris`) or **BibTeX** (`.bib` or `.bibtex`) | Select the papers or collection and include abstracts and keywords in the export. |
 
-Use the database's original UTF-8 export. Use the supported export formats instead of generic spreadsheets, standalone notes or PDFs. In the research workspace preview, ordinary RIS `N1` and BibTeX `note` fields stay attached to their source copies. Check import warnings and keep the original exports. For Scopus, keep the Title column and at least one of Source title, Cited by, Author full names, Author(s) ID or EID. Renaming a file does not convert it.
+Use the database's original UTF-8 export. Use the supported export formats instead of generic spreadsheets, standalone notes or PDFs. Ordinary RIS `N1` and BibTeX `note` fields stay attached to their source copies. Check import warnings and keep the original exports. For Scopus, keep the Title column and at least one of Source title, Cited by, Author full names, Author(s) ID or EID. Renaming a file does not convert it.
 
 ### Review the collection
 
@@ -42,18 +42,21 @@ Use the database's original UTF-8 export. Use the supported export formats inste
 
 ### Compare evidence
 
-!!! note "Research workspace preview"
-    The instructions below apply to the build with an **Evidence matrix** tab. Earlier installations and the public demo may still show the previous interface.
-
 In **Papers**, choose **Add finding** for each result you want to keep. Record a page or section, add a theme and mark exact quotations. Search for words from your own notes, the abstract or imported annotations. Notes stay with the source copy when you review duplicates.
 
-Open **Evidence matrix** to compare the methods, population, outcome and findings of each included study. **Edit study** fills the first three fields. Use **Add finding** as often as needed. Empty cells mean that the researcher has not recorded a value. Excluding a paper hides it from the matrix and evidence CSV. Restoring it brings back its entries.
+Open **Evidence matrix → Edit study** to record the design, participants and study status. Choose **Planned study** for a protocol without results, **Results reported** for a paper with observed results, or **Unknown** if the abstract leaves this unclear.
+
+- **Outcomes** describe what was measured and when. Select **Add outcome** to record up to three distinct measures, such as confidence immediately after training and clinical skills four weeks later.
+- **Findings** describe what happened. Record the authors’ conclusion separately so it stays visible alongside the numbers. Use **Add finding** for additional results beyond the three an extraction can suggest. For a protocol, keep questions in the notes.
+- **Source passages** let you check the wording behind each approved entry. When changing a value, unlink a passage if it no longer supports your edit.
+
+Empty cells mean that the researcher has not recorded a value. Excluding a paper hides it from the matrix and evidence CSV. Restoring it brings back its entries.
 
 #### Check a proposed extraction
 
 1. Choose **Try an example → Evidence matrix → AI extraction → Review example**. This exercise uses prewritten suggestions and fictional studies.
 2. Check the highlighted words against the suggested value. The example reports that 32 of 40 students felt more confident. It says nothing about whether their performance improved.
-3. **Approve**, **Reject** or edit the wording and choose **Approve edit**. Changing an approved value during review makes it pending again. A matching passage proves where the words appear. You still need to decide what they mean.
+3. **Approve**, **Reject** or edit the wording and choose **Approve edit**. Changing an approved value during review makes it pending again. Approve or reject a proposed status, then use **Edit study** for any correction. Check the full abstract for missing measures, dates and comparisons. A matching passage can still omit important details.
 4. Choose **Save approved**. If suggestions remain pending, confirm that you want to discard them. **View passage** reopens the excerpt from the original abstract. The matrix preserves existing entries.
 5. Choose **Download project**, check that the file arrived, then choose **I saved the file** if prompted. Further edits turn the unsaved work warning back on.
 
@@ -75,7 +78,7 @@ Saved entries and filters remain in memory during Back and Forward navigation wi
 
 **Older RIS imports.** If a private note contained indented lines resembling RIS tags, an older importer could have mistaken them for public metadata. Check the abstract, authors and keywords before sharing or processing the paper. Keep a backup and reimport affected records from the original RIS in a separate review. Reopening an existing project cannot recover the original field boundaries.
 
-**Project compatibility.** The research workspace preview opens versions 1 through 4 and saves version 4. Version 3 keeps manual evidence. Version 4 also stores the location of each approved passage in its original abstract. An earlier app may reject a newer file. Keep your original project. Notes omitted by an older importer require the original reference export.
+**Project compatibility.** The workspace opens versions 1 through 5 and saves version 5. Earlier notes and linked passages stay attached to their original copies. Version 5 adds study status, multiple outcomes and a separate conclusion. An earlier app may reject a newer file. Keep your original project. Notes omitted by an older importer require the original reference export.
 
 **Self-hosted updates.** Update the web app, API and workers together before importing database files. Scopus and Web of Science index terms use the new `index_keyword` type, which older workers cannot read. Existing database tables need no changes.
 

@@ -70,3 +70,41 @@ test("manual corrections keep, flag or unlink each approved passage separately",
   expect(result.studies[0].support?.outcome).toBeUndefined();
   expect(result.findings[0].support).toBeUndefined();
 });
+
+test("clearing an outcome preserves the links of later outcomes and the authors’ conclusion", async ({ page }) => {
+  const project = await review();
+  const study = project.studies[0];
+  const span = study.support!.population!;
+  const other = study.support!.methods!;
+  study.status = "reported";
+  study.conclusion = passage;
+  study.support = { ...study.support, status: span, conclusion: span };
+  study.extraOutcomes = [
+    { text: "Recall at one week", support: other },
+    { text: "Recall at six weeks", support: span },
+  ];
+  await installMockApi(page, { readOnly: true });
+  await page.goto("/import");
+  await page.getByLabel("Project file", { exact: true }).setInputFiles({
+    name: "work.bibmeded", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(project)),
+  });
+  await page.getByRole("button", { name: "Evidence matrix" }).click();
+  const matrix = page.getByRole("table", { name: "Evidence matrix" });
+  await expect(matrix).toContainText("Results reported");
+  await expect(matrix).toContainText("Authors’ conclusion");
+  await matrix.getByRole("button", { name: /Edit study.*2\.1/ }).click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Outcome", { exact: true }).clear();
+  await editor.getByLabel("Outcome 2", { exact: true }).fill("Recall at seven days");
+  await editor.getByLabel("Unlink passage for outcome 3").check();
+  await editor.getByRole("button", { name: "Save study" }).click();
+  await expect(matrix).toContainText("Recall at seven days");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download project" }).click();
+  const result = JSON.parse(await readFile(await (await download).path(), "utf8")) as ReviewProject;
+  expect(result.studies[0]).toMatchObject({
+    status: "reported", conclusion: passage, outcome: "Recall at seven days",
+    support: { outcome: { ...other, edited: true }, status: span, conclusion: span },
+  });
+  expect(result.studies[0].extraOutcomes).toEqual([{ text: "Recall at six weeks" }]);
+});

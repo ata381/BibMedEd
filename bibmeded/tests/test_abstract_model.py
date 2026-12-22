@@ -66,6 +66,11 @@ async def test_only_abstract_sent_as_untrusted_data(model, caplog):
     assert user["role"] == "user" and json.loads(user["content"]) == {"abstract": ABSTRACT}
     schema = payload["response_format"]["json_schema"]
     assert schema["strict"] and schema["schema"]["required"] == ["suggestions"]
+    suggestions = schema["schema"]["properties"]["suggestions"]
+    assert suggestions["maxItems"] == 10
+    assert set(suggestions["items"]["properties"]["field"]["enum"]) == {
+        "methods", "population", "outcome", "finding", "conclusion", "planned", "reported",
+    }
     assert "recordId" not in request.content.decode() and "Forty students" not in caplog.text
 
 

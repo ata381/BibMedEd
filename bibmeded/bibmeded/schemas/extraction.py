@@ -35,6 +35,7 @@ def strict_loads(data: bytes | str) -> object:
         raise ValueError("Invalid JSON") from None
 
 
+MAX_SUGGESTIONS = 10
 _RECORD_ID = r"^(?:[1-9]|[1-4][0-9]|50)\.(?:[1-9][0-9]{0,3}|10000)$"
 _RecordId = Annotated[str, Field(pattern=_RECORD_ID)]
 _UNSAFE_TEXT = re.compile(
@@ -64,7 +65,7 @@ class ExtractionRequest(_WireModel):
 
 
 class Suggestion(_WireModel):
-    field: Literal["methods", "population", "outcome", "finding"]
+    field: Literal["methods", "population", "outcome", "finding", "conclusion", "planned", "reported"]
     value: str = Field(min_length=1, max_length=1000, repr=False)
     passage: str = Field(min_length=1, max_length=1000, repr=False)
 
@@ -78,7 +79,7 @@ class Suggestion(_WireModel):
 
 class ExtractionResponse(_WireModel):
     record_id: _RecordId = Field(alias="recordId", repr=False)
-    suggestions: list[Suggestion] = Field(max_length=6)
+    suggestions: list[Suggestion] = Field(max_length=MAX_SUGGESTIONS)
 
 
 def validate_candidates(request: ExtractionRequest, raw: object) -> ExtractionResponse:
@@ -86,12 +87,11 @@ def validate_candidates(request: ExtractionRequest, raw: object) -> ExtractionRe
     if not isinstance(raw, dict) or raw.keys() != {"suggestions"}:
         raise ValueError("Invalid extraction envelope")
     entries = raw["suggestions"]
-    if not isinstance(entries, list) or len(entries) > 6:
+    if not isinstance(entries, list) or len(entries) > MAX_SUGGESTIONS:
         raise ValueError("Invalid suggestions list")
 
     accepted: list[Suggestion] = []
-    fields: set[str] = set()
-    findings: set[str] = set()
+    seen: dict[str, set[str]] = {}
     for entry in entries:
         try:
             item = Suggestion.model_validate(entry)
@@ -99,17 +99,23 @@ def validate_candidates(request: ExtractionRequest, raw: object) -> ExtractionRe
             continue
         if item.passage not in request.abstract or item.value not in item.passage:
             continue
-        if item.field == "finding":
+        if item.field in ("finding", "conclusion", "planned", "reported"):
             # A shortened value can drop a negation or denominator that is
             # present in the supporting excerpt. Show the complete excerpt.
             item = item.model_copy(update={"value": item.passage})
-            key = " ".join(unicodedata.normalize("NFC", item.value).replace("\ufeff", " ").split()).casefold()
-            if key in findings or len(findings) >= 3:
-                continue
-            findings.add(key)
-        elif item.field in fields:
+        values = seen.setdefault(item.field, set())
+        limit = 3 if item.field in ("outcome", "finding") else 1
+        key = " ".join(unicodedata.normalize("NFC", item.value).replace("\ufeff", " ").split()).casefold()
+        if key in values or len(values) >= limit:
             continue
-        else:
-            fields.add(item.field)
+        values.add(key)
         accepted.append(item)
+
+    # A protocol flag anywhere in the response rules out results. Contradictory
+    # flags cannot establish either status, regardless of provider order.
+    if "planned" in seen:
+        suppressed = {"finding", "conclusion"}
+        if "reported" in seen:
+            suppressed.update(("planned", "reported"))
+        accepted = [item for item in accepted if item.field not in suppressed]
     return ExtractionResponse(recordId=request.record_id, suggestions=accepted)

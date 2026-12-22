@@ -61,7 +61,7 @@ def test_limits_count_utf16_code_units():
 
 
 @pytest.mark.parametrize("raw", [
-    None, [], {}, {"suggestions": None}, {"suggestions": {}}, {"suggestions": [POPULATION] * 7},
+    None, [], {}, {"suggestions": None}, {"suggestions": {}}, {"suggestions": [POPULATION] * 11},
     {"recordId": "1.1", "suggestions": []}, {"suggestions": [], "approval": True},
 ])
 def test_invalid_provider_envelopes_fail_as_a_unit(raw):
@@ -102,18 +102,63 @@ def test_supporting_passages_are_exact_and_only_original_fields_pass_through():
     assert response.model_dump(by_alias=True) == {"recordId": "5.3", "suggestions": suggestions}
 
 
-def test_duplicate_fields_and_findings_do_not_take_a_slot():
+@pytest.mark.parametrize("field", ["outcome", "finding"])
+def test_duplicate_fields_and_repeated_values_do_not_take_a_slot(field):
     alternatives = ["Résumé A", "RE\u0301SUME\u0301   a", "B", "C", "D"]
     request = ExtractionRequest(recordId="1.1", abstract=ABSTRACT + " ".join(alternatives))
-    findings = [finding(text) for text in alternatives]
-    response = validate_candidates(request, {"suggestions": [POPULATION, *findings]})
+    entries = [{"field": field, "value": text, "passage": text} for text in alternatives]
+    response = validate_candidates(request, {"suggestions": [POPULATION, *entries]})
     assert [item.value for item in response.suggestions] == ["24 residents", "Résumé A", "B", "C"]
     response = validate_candidates(request, {"suggestions": [POPULATION, {**POPULATION, "value": "residents"}]})
     assert [item.value for item in response.suggestions] == ["24 residents"]
 
 
-def test_shortened_finding_cannot_drop_a_negation_from_its_passage():
+@pytest.mark.parametrize("field", ["finding", "conclusion", "reported", "planned"])
+def test_shortened_value_cannot_drop_a_negation_from_its_passage(field):
     sentence = "There was no evidence that performance improved."
     request = ExtractionRequest(recordId="1.1", abstract=sentence)
-    raw = {"suggestions": [{**finding(sentence), "value": "performance improved."}]}
+    raw = {"suggestions": [{"field": field, "passage": sentence, "value": "performance improved."}]}
     assert validate_candidates(request, raw).suggestions[0].value == sentence
+
+
+@pytest.mark.parametrize("field", ["methods", "population", "reported", "planned", "conclusion"])
+def test_single_entry_fields_keep_only_first_supported_value(field):
+    request = ExtractionRequest(recordId="1.1", abstract="First sentence. Second sentence.")
+    raw = {"suggestions": [{"field": field, "passage": text, "value": text}
+                           for text in ["Unsupported.", "First sentence.", "Second sentence."]]}
+    response = validate_candidates(request, raw)
+    assert [item.value for item in response.suggestions] == ["First sentence."]
+
+
+@pytest.mark.parametrize("conflict", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_planned_study_never_offers_results_or_conflicting_status(conflict, reverse):
+    plan = "This protocol describes a future trial."
+    measure = "Raters will assess communication after training."
+    prior = "Earlier work found that 80% succeeded."
+    request = ExtractionRequest(recordId="1.1", abstract=" ".join([plan, measure, prior]))
+    entries = [
+        finding(prior),
+        {"field": "conclusion", "value": prior, "passage": prior},
+        {"field": "outcome", "value": measure, "passage": measure},
+        {"field": "planned", "value": plan, "passage": plan},
+    ]
+    if conflict:
+        entries.append({"field": "reported", "value": prior, "passage": prior})
+    if reverse:
+        entries.reverse()
+    result = validate_candidates(request, {"suggestions": entries})
+    expected = {"outcome": measure} if conflict else {"outcome": measure, "planned": plan}
+    assert {s.field: s.value for s in result.suggestions} == expected
+
+
+def test_unverified_status_or_conclusion_does_not_affect_supported_results():
+    sentence = "Of 40 students, 32 passed."
+    request = ExtractionRequest(recordId="1.1", abstract=sentence)
+    raw = {"suggestions": [
+        {"field": "planned", "value": "planned", "passage": sentence},
+        {"field": "reported", "value": "reported", "passage": sentence},
+        {"field": "conclusion", "value": "All passed.", "passage": "All passed."},
+        finding(sentence),
+    ]}
+    assert validate_candidates(request, raw).model_dump()["suggestions"] == [finding(sentence)]

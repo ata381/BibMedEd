@@ -1,7 +1,8 @@
 import {
   findingsFit, MAX_ENTRIES, MAX_FILES, MAX_FINDING, MAX_FINDINGS, MAX_INPUT_BYTES, MAX_LOCATION,
-  MAX_REASON, MAX_STUDY_FIELD, MAX_SUPPORT_LENGTH, MAX_THEME, PROJECT_VERSION, type EvidenceSpan, type ReviewProject,
+  MAX_OUTCOMES, MAX_REASON, MAX_STUDY_FIELD, MAX_SUPPORT_LENGTH, MAX_THEME, PROJECT_VERSION, type EvidenceSpan, type ReviewProject,
 } from "./project-types";
+import { termKey } from "./evidence";
 import {
   formatNames, MAX_IMPORTED_NOTE, MAX_IMPORTED_NOTES, normalizeDoi, normalizePmid, type ReferenceRecord,
 } from "./references";
@@ -9,14 +10,14 @@ import { resolveProject } from "./review-project";
 
 // Allow 88 MiB for sources and decisions, plus 14 MiB for two million
 // research characters (six JSON bytes each at most) and 20,000 row envelopes.
-// Up to 40,000 source spans fit in an additional 4 MiB without copying abstracts.
-export const MAX_PROJECT_BYTES = (88 + 14 + 4) * 1024 * 1024;
+// Up to 80,000 source spans fit in an additional 8 MiB without copying abstracts.
+export const MAX_PROJECT_BYTES = (88 + 14 + 8) * 1024 * 1024;
 const invalid = "Invalid project data. Choose an intact .bibmeded file.";
 const tooLarge = `The project file exceeds the ${MAX_PROJECT_BYTES / 1024 / 1024} MiB limit.`;
 
 type ProjectInput =
   | ReviewProject
-  | (Omit<ReviewProject, "version"> & { version: 3 })
+  | (Omit<ReviewProject, "version"> & { version: 3 | 4 })
   | (Omit<ReviewProject, "version" | "findings" | "studies"> & {
       version: 1 | 2;
       findings?: never;
@@ -97,9 +98,10 @@ function validateSupport(span: EvidenceSpan, abstract: string, example: boolean)
   return passage;
 }
 
-function validateResearch(project: ReviewProject, allowSupport: boolean) {
+function validateResearch(project: ReviewProject, version: 3 | 4 | typeof PROJECT_VERSION) {
   check(Array.isArray(project.findings) && project.findings.length <= MAX_FINDINGS);
   const ids = new Set<string>();
+  const linkedResults = new Set<string>();
   for (const finding of project.findings) {
     shape(finding, ["id", "recordId", "text", "location", "theme", "quote", "support"]);
     check(typeof finding.id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(finding.id) && !ids.has(finding.id));
@@ -110,24 +112,44 @@ function validateResearch(project: ReviewProject, allowSupport: boolean) {
     check(finding.location === undefined || text(finding.location, MAX_LOCATION));
     check(finding.theme === undefined || text(finding.theme, MAX_THEME));
     if (finding.support !== undefined) {
-      check(allowSupport);
+      check(version >= 4);
       const passage = validateSupport(finding.support, abstract, project.example);
       if (finding.quote) check(passage.includes(finding.text));
+      linkedResults.add(finding.recordId);
     }
   }
   check(Array.isArray(project.studies) && project.studies.length <= MAX_ENTRIES);
   const studied = new Set<string>();
+  const fields = version >= 5
+    ? ["methods", "population", "outcome", "status", "conclusion"] as const
+    : ["methods", "population", "outcome"] as const;
+  const studyKeys = ["recordId", ...fields, "support"];
+  if (version >= 5) studyKeys.push("extraOutcomes");
   for (const study of project.studies) {
-    shape(study, ["recordId", "methods", "population", "outcome", "support"]);
+    shape(study, studyKeys);
     const abstract = recordAbstract(project, study.recordId);
     check(!studied.has(study.recordId));
     studied.add(study.recordId);
-    const values = [study.methods, study.population, study.outcome];
+    const values = fields.map(key => study[key]);
     check(values.some(value => value !== undefined));
     check(values.every(value => value === undefined || text(value, MAX_STUDY_FIELD)));
+    check(study.status === undefined || study.status === "planned" || study.status === "reported");
+    if (study.status === "planned") check(study.conclusion === undefined && !linkedResults.has(study.recordId));
+    if (study.extraOutcomes !== undefined) {
+      check(study.outcome && Array.isArray(study.extraOutcomes));
+      check(study.extraOutcomes.length > 0 && study.extraOutcomes.length < MAX_OUTCOMES);
+      const outcomes = new Set([termKey(study.outcome)]);
+      for (const item of study.extraOutcomes) {
+        shape(item, ["text", "support"]);
+        check(text(item.text, MAX_STUDY_FIELD));
+        const key = termKey(item.text);
+        check(!outcomes.has(key));
+        outcomes.add(key);
+        if (item.support !== undefined) validateSupport(item.support, abstract, project.example);
+      }
+    }
     if (study.support !== undefined) {
-      check(allowSupport);
-      const fields = ["methods", "population", "outcome"] as const;
+      check(version >= 4);
       shape(study.support, [...fields]);
       check(Object.keys(study.support).length);
       for (const key of fields) {
@@ -144,7 +166,7 @@ function validateResearch(project: ReviewProject, allowSupport: boolean) {
 function validate(project: ProjectInput): ReviewProject {
   shape(project, ["kind", "version", "matchPolicy", "example", "sources", "exclusions", "choices", "assignments", "findings", "studies"]);
   check(project.kind === "bibmeded" && typeof project.example === "boolean");
-  if (![1, 2, 3, PROJECT_VERSION].includes(project.version) || project.matchPolicy !== "exact-v1") {
+  if (![1, 2, 3, 4, PROJECT_VERSION].includes(project.version) || project.matchPolicy !== "exact-v1") {
     throw new Error("Unsupported project version. Open it with a compatible version of BibMedEd.");
   }
   check(Array.isArray(project.sources) && project.sources.length > 0 && project.sources.length <= MAX_FILES);
@@ -175,9 +197,9 @@ function validate(project: ProjectInput): ReviewProject {
   }
   check(parsed > 0 && bytes > 0);
   let current: ReviewProject;
-  if (project.version === 3 || project.version === PROJECT_VERSION) {
+  if (project.version === 3 || project.version === 4 || project.version === PROJECT_VERSION) {
     current = { ...project, version: PROJECT_VERSION };
-    validateResearch(current, project.version === PROJECT_VERSION);
+    validateResearch(current, project.version);
   } else {
     check(project.findings === undefined && project.studies === undefined);
     current = { ...project, version: PROJECT_VERSION, findings: [], studies: [] };

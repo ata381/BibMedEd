@@ -70,6 +70,32 @@ test("edit, reject and approve independently, then persist only the approved evi
   await expect(dialog.getByRole("button", { name: /Finding/ })).toHaveCount(0);
 });
 
+test("review two measures, study status and the conclusion independently of results", async ({ page }) => {
+  await start(page, true);
+  const dialog = page.getByRole("dialog");
+  await button(page, "Review example").click();
+  await dialog.getByLabel("Choose paper to review").selectOption({ index: 1 });
+  await expect(dialog.getByLabel("Suggested study status")).toHaveValue("Results reported");
+  await button(page, "Approve").click();
+  for (const label of [/Outcome 1/, /Outcome 2/, /Authors’ conclusion/]) {
+    await dialog.getByRole("button", { name: label }).click();
+    await button(page, "Approve").click();
+  }
+  await button(page, "Save approved (4)").click();
+  await button(page, "Save approved only").click();
+  const project = JSON.parse(await download(page, "Download project"));
+  expect(project.studies[0]).toMatchObject({
+    status: "reported", outcome: "Performance four weeks after peer practice",
+    extraOutcomes: [{ text: "Confidence immediately after practice", support: { origin: "example" } }],
+    conclusion: expect.stringContaining("no clear advantage"),
+  });
+  expect(project.findings).toEqual([]);
+  await expect(page.getByRole("table")).toContainText("Results reported");
+  const csv = await download(page, "Export evidence CSV");
+  expect(csv).toContain("no clear advantage");
+  expect(csv).toContain("Outcome 2");
+});
+
 test("canceling a staged approval leaves the project untouched and returns keyboard focus", async ({ page }) => {
   await start(page, true);
   await button(page, "Review example").click();
@@ -111,7 +137,7 @@ test("download consent, selection and source checks protect private notes and al
           await (window as unknown as { recordPrompt(p: string): Promise<void> }).recordPrompt(p);
           return JSON.stringify({ suggestions: [
             { field: "methods", value: "Fictional method", passage: "A randomized study" },
-            { field: "finding", value: "All eight recalled the steps.", passage: "Eight students recalled all steps." },
+            { field: "finding", value: "Eight students recalled all steps.", passage: "Eight students recalled all steps." },
           ] });
         }, destroy() {},
       }),
@@ -186,7 +212,7 @@ test("stopping an extraction keeps completed papers and ignores a late response"
       create: async () => ({
         prompt: async (p: string) => {
           if (++calls === 2) await new Promise<void>(resolve => { window.addEventListener("finish", () => resolve()); });
-          return JSON.stringify({ suggestions: [{ field: "population", value: "Population " + calls, passage: JSON.parse(p).abstract }] });
+          return JSON.stringify({ suggestions: [{ field: "population", value: calls === 1 ? "Eight students" : "Five tutors", passage: JSON.parse(p).abstract }] });
         }, destroy() {},
       }),
     } });
@@ -201,7 +227,7 @@ test("stopping an extraction keeps completed papers and ignores a late response"
   await button(page, "Save approved (1)").click();
   const project = JSON.parse(await download(page, "Download project"));
   expect(project.studies).toHaveLength(1);
-  expect(project.studies[0].population).toBe("Population 1");
+  expect(project.studies[0].population).toBe("Eight students");
 });
 
 test("a failed request and a retry with no evidence do not populate the table", async ({ page }) => {

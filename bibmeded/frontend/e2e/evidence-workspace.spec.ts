@@ -155,6 +155,45 @@ test("the matrix keeps study details with the source and exports included eviden
   await expect(page.getByRole("row").filter({ hasText: "Later debriefing" })).toContainText("Excluded observation");
 });
 
+test("protocols keep notes separate and allow three distinct timed outcomes", async ({ page }) => {
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles(sources[0]);
+  await page.getByRole("button", { name: "Evidence matrix" }).click();
+  const row = page.getByRole("row").filter({ hasText: "Early coaching" });
+  const editor = page.getByRole("dialog");
+  const edit = row.getByRole("button", { name: /Edit study/ });
+  const save = editor.getByRole("button", { name: "Save study" });
+  const add = editor.getByRole("button", { name: "Add outcome" });
+  const conclusion = editor.getByLabel("Authors’ conclusion");
+  await expect(row).toContainText("Study status unknown");
+  await edit.click();
+  await editor.getByLabel("Study status").selectOption("planned");
+  await editor.getByLabel("Outcome", { exact: true }).fill("Stress during simulation");
+  await add.click();
+  await editor.getByLabel("Outcome 2").fill("Communication at one week");
+  await add.click();
+  await expect(add).toHaveCount(0);
+  await editor.getByLabel("Outcome 3").fill("communication  at one WEEK");
+  await save.click();
+  await expect(editor.getByRole("alert")).toContainText("distinct");
+  await editor.getByLabel("Outcome 3").fill("Communication at six months");
+  await conclusion.fill("Skills were unchanged.");
+  await save.click();
+  await expect(editor.getByRole("alert")).toContainText("clear the conclusion", { ignoreCase: true });
+  await expect(conclusion).toHaveValue("Skills were unchanged.");
+  await conclusion.clear();
+  await save.click();
+  await expect(row).toContainText("Planned study");
+  await row.getByRole("button", { name: /Add note/ }).click();
+  await editor.getByLabel("Note", { exact: true }).fill("Check the registry for results.");
+  await editor.getByRole("button", { name: "Save note" }).click();
+  await reopen(page);
+  await page.getByRole("button", { name: "Evidence matrix" }).click();
+  await expect(row).toContainText("Protocol note");
+  await expect(row).toContainText("Check the registry for results.");
+  await expect(row).toContainText("Communication at six months");
+  await expect(row).not.toContainText("Skills were unchanged.");
+});
+
 test("copy-specific findings follow the source across preference changes, separation and project reopen", async ({ page }) => {
   await page.getByLabel("Reference files", { exact: true }).setInputFiles(sources);
   await addFinding(page, "Early coaching", "First copy only");

@@ -5,7 +5,7 @@ BibMedEd is an open-source tool for literature reviews and bibliometric analysis
 | If you need to… | Try this |
 | --- | --- |
 | Review an export from a database or reference manager | [Import files in the browser](index.md#import-references), check duplicate copies and compare abstracts that share subject terms. |
-| Keep the evidence for a claim close to the paper | In the [research workspace preview](index.md#compare-evidence), add findings with page or section references. Compare the population and outcome of each study before drawing conclusions. |
+| Keep the evidence for a claim close to the paper | In the [research workspace](index.md#compare-evidence), add findings with page or section references. Compare participants, outcomes and timing before drawing conclusions. |
 | Search across sources and document screening | [Run a private installation](deploy.md#quick-start). Search PubMed, OpenAlex, Crossref, Semantic Scholar, Lens.org and Europe PMC. Keep queries, screening decisions and counts together. |
 | Prepare a manuscript | [Explore the sample review](sample-review.md). Download the methods log, PRISMA flow diagram, BIBLIO worksheet and PRISMA-S appendix. Verify every count and complete any missing reporting details. |
 

@@ -11,7 +11,7 @@ export type ProjectSource = {
   records: ReferenceRecord[];
 };
 
-export const PROJECT_VERSION = 4;
+export const PROJECT_VERSION = 5;
 
 // Only approved values carry support. Offsets refer to the original source
 // copy's abstract using JavaScript UTF-16 indices, with an exclusive end.
@@ -33,12 +33,17 @@ export type Finding = {
   support?: EvidenceSpan;
 };
 
+export type StudyOutcome = { text: string; support?: EvidenceSpan };
+
 export type StudyDetails = {
   recordId: string;
   methods?: string;
   population?: string;
   outcome?: string;
-  support?: Partial<Record<"methods" | "population" | "outcome", EvidenceSpan>>;
+  extraOutcomes?: StudyOutcome[];
+  status?: "planned" | "reported";
+  conclusion?: string;
+  support?: Partial<Record<"methods" | "population" | "outcome" | "status" | "conclusion", EvidenceSpan>>;
 };
 
 export type ReviewProject = {
@@ -62,6 +67,7 @@ export const MAX_FINDING = 4000;
 export const MAX_LOCATION = 200;
 export const MAX_THEME = 120;
 export const MAX_STUDY_FIELD = 1000;
+export const MAX_OUTCOMES = 3;
 export const MAX_SUPPORT_LENGTH = 1000;
 export const MAX_FINDINGS = 10_000;
 export const MAX_FINDING_CHARACTERS = 2_000_000;
@@ -71,7 +77,9 @@ export function findingsFit(findings: Finding[], studies: StudyDetails[] = []) {
   const notes = findings.reduce((total, row) =>
     total + row.text.length + (row.location?.length ?? 0) + (row.theme?.length ?? 0), 0);
   const details = studies.reduce((total, row) =>
-    total + (row.methods?.length ?? 0) + (row.population?.length ?? 0) + (row.outcome?.length ?? 0), 0);
+    total + (row.methods?.length ?? 0) + (row.population?.length ?? 0) + (row.outcome?.length ?? 0) +
+    (row.extraOutcomes?.reduce((sum, item) => sum + item.text.length, 0) ?? 0) +
+    (row.status?.length ?? 0) + (row.conclusion?.length ?? 0), 0);
   return notes + details <= MAX_FINDING_CHARACTERS;
 }
 

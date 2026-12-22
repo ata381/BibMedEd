@@ -116,6 +116,27 @@ def test_exact_support_only_and_no_project_or_request_metadata(api, model, caplo
         assert private not in json.dumps(api.app.openapi())
 
 
+def test_status_and_conclusion_do_not_displace_measures_or_results(api, model):
+    evidence = [
+        ("methods", "We randomized students to two groups."),
+        ("population", "Thirty students participated."),
+        ("outcome", "We assessed knowledge at 2 weeks."),
+        ("outcome", "We assessed skills at 4 weeks."),
+        ("outcome", "We assessed confidence at 6 weeks."),
+        ("reported", "All participants completed the assessments."),
+        ("finding", "Mean knowledge scores were 5 and 6."),
+        ("finding", "Mean skill scores were 7 and 8."),
+        ("finding", "Mean confidence scores were 2 and 3."),
+        ("conclusion", "We found no statistically significant differences between the groups."),
+    ]
+    suggestions = [{"field": field, "passage": sentence, "value": sentence} for field, sentence in evidence]
+    model.return_value = {"suggestions": suggestions}
+    abstract = " ".join(sentence for _, sentence in evidence)
+    response = api.post(PATH, json={"recordId": "1.1", "abstract": abstract})
+    assert response.status_code == 200
+    assert response.json() == {"recordId": "1.1", "suggestions": suggestions}
+
+
 def test_protocol_and_successive_requests_remain_independent(api, model):
     for record_id in ["1.1", "3.10", "1.1"]:
         response = api.post(PATH, json={"recordId": record_id, "abstract": "Study protocol. No results."})
@@ -174,7 +195,7 @@ def test_media_types_and_query_strings(api, model):
     (httpx.ReadTimeout("private provider details"), 504),
     (RuntimeError("private provider details"), 502),
     ({"recordId": "1.2", "suggestions": []}, 502),
-    ({"suggestions": [None] * 7}, 502),
+    ({"suggestions": [None] * 11}, 502),
 ])
 def test_failures_are_generic_and_release_capacity(api, model, failure, status, caplog):
     model.side_effect = [failure, {"suggestions": []}]

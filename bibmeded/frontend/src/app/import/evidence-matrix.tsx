@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Button, Icon } from "@/components/ui";
-import { columns, evidenceCsv, hasPassages, type EvidenceRow } from "@/lib/evidence";
+import { columns, evidenceCsv, hasPassages, statusLabels, studyOutcomes, type EvidenceRow } from "@/lib/evidence";
 import { normalizeDoi, normalizePmid } from "@/lib/references";
-import { AddFinding, Findings, SourcePassage, type Edit } from "./research-notes";
+import { AddFinding, Findings, SourcePassage, studyFlags, type Edit } from "./research-notes";
 import { download } from "./download";
 
 export function Citation({ row, example }: { row: EvidenceRow; example: boolean }) {
@@ -60,12 +60,27 @@ export function EvidenceMatrix({ rows, matches, edit, example, blocked, toolbar 
           {rows.map(row => {
             const { group, studies } = row;
             const sourceIds = new Set([group.preferredId, ...studies.map(s => s.recordId)]);
+            const statuses = studies.filter(s => s.status);
+            const flags = studyFlags(row);
+            const planned = flags.planned && !flags.reported;
+            const showSource = (id: string) => studies.length > 1 || id !== group.preferredId;
             return (
               <tr key={group.id} className="rule-b align-top">
                 <th scope="row" className="p-3 font-normal">
                   <span className="eyebrow text-primary">Paper {row.number}</span>
                   <h3 className="mt-1 text-xl leading-tight">{group.record.title}</h3>
                   <Citation row={row} example={example} />
+                  {statuses.length ? statuses.map(s => (
+                    <div className="mt-2 text-xs" key={s.recordId}>
+                      <span className={"inline-block rounded-md bg-surface-sunken px-2 py-1 font-semibold " +
+                        (s.status === "planned" ? "text-warning" : "text-primary")}>{statusLabels[s.status!]}</span>
+                      {showSource(s.recordId) && <span className="ml-1 text-on-surface-muted">Source {s.recordId}</span>}
+                      <SourcePassage row={row} id={s.recordId} span={s.support?.status} field="status" />
+                    </div>
+                  )) : <p className="mt-2 text-xs text-on-surface-muted">Study status unknown</p>}
+                  {flags.planned && flags.reported && <p className="mt-2 text-xs font-semibold text-warning">
+                    These copies disagree about study status. Check the original sources.
+                  </p>}
                   {Array.from(sourceIds, id => (
                     <button key={id} onClick={() => edit({ row, kind: "study", sourceId: id })}
                       className="mt-1 flex items-center gap-1 text-left font-semibold text-primary hover:underline">
@@ -81,14 +96,32 @@ export function EvidenceMatrix({ rows, matches, edit, example, blocked, toolbar 
                   <span className="mb-1 block font-semibold capitalize lg:hidden">{key}</span>
                   {studies.some(s => s[key]) ? studies.map(s => s[key] && (
                     <div className="mb-2" key={s.recordId}>
-                      {(studies.length > 1 || s.recordId !== group.preferredId) && <span className="block text-xs text-on-surface-muted">Source {s.recordId}</span>}
-                      <p className="whitespace-pre-wrap">{s[key]}</p>
-                      <SourcePassage row={row} id={s.recordId} span={s.support?.[key]} field={key} />
+                      {showSource(s.recordId) && <span className="block text-xs text-on-surface-muted">Source {s.recordId}</span>}
+                      {key === "outcome" ? studyOutcomes(s).map((outcome, i) => (
+                        <div key={i} className="mb-2">
+                          {s.extraOutcomes && <p className="text-xs font-semibold text-on-surface-muted">Outcome {i + 1}</p>}
+                          <p className="whitespace-pre-wrap">{outcome.text}</p>
+                          <SourcePassage row={row} id={s.recordId} span={outcome.support} field={"outcome " + (i + 1)} />
+                        </div>
+                      )) : <>
+                        <p className="whitespace-pre-wrap">{s[key]}</p>
+                        <SourcePassage row={row} id={s.recordId} span={s.support?.[key]} field={key} />
+                      </>}
                     </div>
                   )) : <span className="text-on-surface-subtle">—<span className="sr-only"> Not recorded</span></span>}
                 </td>)}
                 <td className="p-3">
-                  <span className="block font-semibold lg:hidden">Findings</span>
+                  <span className="block font-semibold lg:hidden">{planned ? "Notes" : "Findings"}</span>
+                  {planned && <p className="mb-2 text-sm text-on-surface-muted">Protocol only. No results reported.</p>}
+                  {studies.map(s => s.conclusion && (
+                    <div key={s.recordId} className="mb-3 rounded-md bg-surface-sunken p-3">
+                      <p className="mb-1 text-xs font-semibold text-on-surface-muted">
+                        Authors’ conclusion{showSource(s.recordId) && " · Source " + s.recordId}
+                      </p>
+                      <p className="whitespace-pre-wrap">{s.conclusion}</p>
+                      <SourcePassage row={row} id={s.recordId} span={s.support?.conclusion} field="conclusion" />
+                    </div>
+                  ))}
                   <Findings row={row} edit={edit} />
                   <AddFinding row={row} edit={edit} />
                 </td>

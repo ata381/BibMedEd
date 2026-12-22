@@ -42,7 +42,7 @@ export function exampleSources(): ProjectSource[] {
   ].join("\n");
   const scopus = [
     "Title,Authors,Year,Source title,Author Keywords,Abstract,DOI,Document Type",
-    '"Peer learning in simulation","Patel, Dev; Lee, May",2024,Education Quarterly,Simulation,Residents completed a skills assessment four weeks after peer practice in simulation.,,Article',
+    '"Peer learning in simulation","Patel, Dev; Lee, May",2024,Education Quarterly,Simulation,Residents completed a skills assessment four weeks after peer practice in simulation. They rated confidence immediately after practice. Skills scores were similar between groups. The authors found no clear advantage of peer practice for skills.,,Article',
     '"Clinical skills training and feedback","Lee, May",2023,Education Quarterly,Simulation; Feedback,Medical students rated their confidence right after instructor feedback.,10.1000/example-review,Article',
   ].join("\n");
   const wos = [
