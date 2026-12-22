@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { installMockApi } from "./mock-api";
+import { PROJECT_VERSION } from "../src/lib/project-types";
 
 function file(name: string, text: string) {
   return { name, mimeType: "text/plain", buffer: Buffer.from(text) };
@@ -60,7 +61,10 @@ test("project creation needs explicit consent and sends parsed records without f
     return route.fulfill({ status: 201, json: { id: 1 } });
   });
   await page.goto("/import");
-  await page.getByLabel("Reference files", { exact: true }).setInputFiles(library);
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles([
+    file("results.RIS", "TY  - JOUR\nTI  - Study\nN1  - Private margin note\nER  -"),
+    file("library.bibtex", "@article{a,title={Second},author={{Study Group}},note={Private annotation}}\n@article{b,title={Third}}"),
+  ]);
   await page.getByRole("button", { name: "Create server project" }).click();
   await page.getByRole("button", { name: "Cancel" }).click();
   await page.getByRole("button", { name: "Create server project" }).click();
@@ -75,7 +79,7 @@ test("project creation needs explicit consent and sends parsed records without f
   await page.getByRole("button", { name: "Send and save" }).click();
   await expect(page).toHaveURL(/projects\/1\/results/);
   expect(posts).toHaveLength(1);
-  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex|literalAuthors/);
+  expect(posts[0]).not.toMatch(/results\.RIS|library\.bibtex|literalAuthors|notes|Private margin note|Private annotation/);
   expect(JSON.parse(posts[0])).toMatchObject({
     name: "My review", records: [{ format: "ris" }, { format: "bibtex" }, { format: "bibtex" }],
   });
@@ -163,7 +167,7 @@ test("medical database exports retain their provenance through matching, reopeni
   await page.getByRole("button", { name: "Exclude Surgical training" }).click();
   const [project] = await Promise.all([page.waitForEvent("download"), page.getByText("Download project", { exact: true }).click()]);
   const buffer = await readFile(await project.path());
-  expect(JSON.parse(buffer.toString()).version).toBe(2);
+  expect(JSON.parse(buffer.toString()).version).toBe(PROJECT_VERSION);
   await page.reload();
   await page.getByLabel("Project file", { exact: true }).setInputFiles({ name: "study.bibmeded", mimeType: "application/json", buffer });
   await expect(page.getByText("2 in analysis · 1 excluded")).toBeVisible();

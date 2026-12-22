@@ -1,0 +1,10 @@
+.env
+.env.*
+**/.env
+**/.env.*
+node_modules
+.next
+out
+playwright-report
+test-results
+playwright-results.xml

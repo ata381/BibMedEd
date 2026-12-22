@@ -129,7 +129,12 @@ export const projectsApi = {
     api.post<Project>('/api/projects/sample'),
   importReferences: (name: string, records: ReferenceRecord[]) =>
     api.post<Project>('/api/projects/import', {
-      name, records: records.map(record => ({ ...record, literalAuthors: undefined })),
+      // Only bibliographic fields may leave the browser. Notes remain local.
+      name, records: records.map(r => ({
+        format: r.format, title: r.title, authors: r.authors, year: r.year, journal: r.journal,
+        doi: r.doi, pmid: r.pmid, abstract: r.abstract, keywords: r.keywords,
+        indexedKeywords: r.indexedKeywords, type: r.type, citations: r.citations,
+      })),
     }),
   update: (id: number, data: ProjectUpdateInput) =>
     api.patch<Project>(`/api/projects/${id}`, data),

@@ -2,7 +2,16 @@
 
 A living document. Items move up and down as the community contributes adapters and bug reports.
 
+## Research workspace
+
+- The browser workspace supports research notes, a paper-by-paper evidence matrix and optional extraction on device or on a private server. Researchers check each passage and save approved entries locally. Server extraction is off by default.
+- Next, compare manual and assisted reviews on previously unseen papers with medical education researchers. Check missing outcomes, misclassified results, edits and review time. Test each installation’s model and access controls before using it with private material.
+- A hosted service is under consideration. Authentication, usage limits, data handling, extraction quality and operating costs need validation before any paid offer.
+
 ## Merged since 0.4.0 (unreleased)
+
+- [x] Browser imports, duplicate review, portable projects and shared-keyword comparisons ([#211](https://github.com/ata381/BibMedEd/pull/211), [#212](https://github.com/ata381/BibMedEd/pull/212), [#213](https://github.com/ata381/BibMedEd/pull/213))
+- [x] Reporting exports include a BIBLIO worksheet and a PRISMA-S search appendix ([#166](https://github.com/ata381/BibMedEd/issues/166))
 
 - [x] Append-only screening decision log with reviewer labels, reported in the methodology export and the bundle ([#120](https://github.com/ata381/BibMedEd/issues/120))
 - [x] Lotka's law fit in the authors analysis and the methodology export ([#61](https://github.com/ata381/BibMedEd/issues/61))
@@ -46,7 +55,7 @@ The [interactive GitHub Pages demo](https://ata381.github.io/BibMedEd/demo/proje
 - [x] Alembic baseline migration
 - [x] Mobile-responsive UI (off-canvas drawer below md, responsive PRISMA flow)
 - [x] WCAG 2.2 a11y pass (heading hierarchy, ARIA menus, aria-live for dynamic state, force-graph alt text)
-- [x] One-click Render.com deploy
+- [x] Initial Render Blueprint ([current limitations](docs/deploy.md#render-blueprints))
 - [x] CI on every PR (Python 3.12 / 3.13, frontend lint + tsc + build, Docker build)
 - [x] Bundled synthetic sample project for network-free first-run exploration
 - [x] Command-line dry-run estimates and full search execution
@@ -55,7 +64,6 @@ The [interactive GitHub Pages demo](https://ata381.github.io/BibMedEd/demo/proje
 
 Order set on 2026-10-14 after a needs review of the literature on bibliometric and systematic-review tooling. The findings in one paragraph: the best-documented pain is reporting and reproducibility, not a shortage of tools (BIBLIO and PRISMA-S checklists, journals starting to require them, about a tenth of published searches reproducible); the second is licence-free data access, where OpenAlex is credible but has no non-programmer interface and known affiliation and author-identity defects; dual-reviewer screening and AI extraction are already served or regulated. The papers this project serves appear mostly in nursing-education and open-access clinical journals, and JOSS pre-review [#10680](https://github.com/openjournals/joss-reviews/issues/10680) asks for one published research use before resubmission.
 
-- [ ] Reporting-checklist export (BIBLIO, PRISMA-S appendix) filled from the methodology log ([#166](https://github.com/ata381/BibMedEd/issues/166))
 - [ ] Fuzzy-match deduplication with every decision logged ([#167](https://github.com/ata381/BibMedEd/issues/167))
 - [ ] Author harmonisation on ORCID and source ids, with an exportable thesaurus ([#168](https://github.com/ata381/BibMedEd/issues/168)); fixes the shared-author-record bug ([#162](https://github.com/ata381/BibMedEd/issues/162))
 - [ ] Affiliation completeness and country-attribution report ([#169](https://github.com/ata381/BibMedEd/issues/169)); depends on OpenAlex institution data ([#154](https://github.com/ata381/BibMedEd/issues/154))
@@ -73,7 +81,7 @@ Order set on 2026-10-14 after a needs review of the literature on bibliometric a
 - [ ] Saved query alerts (cron re-runs notify on new matching records)
 - [ ] Keyed adapters built on the required-key table: Dimensions ([#69](https://github.com/ata381/BibMedEd/issues/69)) and CORE ([#12](https://github.com/ata381/BibMedEd/issues/12))
 - [ ] Accessibility: axe scans across dashboard tabs and read-only mode ([#89](https://github.com/ata381/BibMedEd/issues/89)), network-graph label overlap fix ([#95](https://github.com/ata381/BibMedEd/issues/95))
-- [ ] Verify the one-click Render deploy wires the frontend to the public API URL ([#93](https://github.com/ata381/BibMedEd/issues/93))
+- [ ] Revisit the Render Blueprint's worker plan, database lifetime and browser API URL ([#93](https://github.com/ata381/BibMedEd/issues/93))
 - [ ] Prometheus metrics endpoint (`/api/metrics`) once a Grafana dashboard ships alongside
 - [ ] Strategic-diagram (thematic quadrants) plot in the dashboard ([#92](https://github.com/ata381/BibMedEd/issues/92))
 
@@ -84,7 +92,7 @@ Order set on 2026-10-14 after a needs review of the literature on bibliometric a
 - [ ] Dual-reviewer screening workflow (Covidence parity); deferred because Covidence and Rayyan already serve it
 - [ ] Opt-in relevance ranking for screening with a bring-your-own key, every suggestion and the model version written to the log; no automated decisions (replaces the earlier PICO-extraction item: reviewers want assistance, not replacement, and journals now require AI-use disclosure)
 - [ ] Institutional SSO for multi-user labs
-- [ ] Hosted multi-tenant cloud tier (managed Postgres, pooled NCBI keys)
+- [ ] Evaluate hosted projects with per-team access controls, protected backups, export and deletion
 - [ ] R and Python SDKs for programmatic access to projects and analyses
 
 ## Won't do

@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings
 
 ENV_PREFIX = "BIBMEDED_"
@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:3000"]
     debug: bool = False
     read_only: bool = False
+    extraction_enabled: bool = False
+    extraction_origin: str = ""
+    extraction_token: SecretStr = SecretStr("")
+    extraction_model_url: str = ""
+    extraction_model: str = ""
+    extraction_per_minute: int = Field(default=30, ge=1, le=1000)
+    extraction_max_units: int = Field(default=100_000, ge=1, le=100_000)
 
     @field_validator("database_url")
     @classmethod

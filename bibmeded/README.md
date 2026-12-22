@@ -1,11 +1,11 @@
 # BibMedEd
 
 Open-source bibliometric analysis for medical education research. Search PubMed,
-OpenAlex, Crossref, Semantic Scholar and Lens, deduplicate across sources, and
+OpenAlex, Crossref, Semantic Scholar, Lens.org and Europe PMC, deduplicate across sources, and
 analyse publications, authors, countries and collaboration networks.
 
 This package installs the `bibmeded` command line tool and the Python library.
-The full web application (Next.js UI, API, task workers) is self-hosted with Docker.
+For exported references, [open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/) without installing Python. The full web application is self-hosted with Docker. Read the [security model](https://ata381.github.io/BibMedEd/deploy/#security-model) before running it on a network.
 
 ## Install
 

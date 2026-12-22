@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
+    "postbuild": "node scripts/static-segments.mjs",
     "start": "next start",
     "lint": "eslint",
     "test:e2e": "playwright test",

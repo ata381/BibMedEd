@@ -1,69 +1,55 @@
-<p align="center">
-  <h1 align="center">BibMedEd</h1>
-  <p align="center"><strong>Open-Source Bibliometric Analysis Platform for Medical Education</strong></p>
-</p>
+# BibMedEd
 
-<p align="center">
-  <a href="https://github.com/ata381/BibMedEd/actions/workflows/ci.yml"><img src="https://github.com/ata381/BibMedEd/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://pypi.org/project/bibmeded/"><img src="https://img.shields.io/pypi/v/bibmeded.svg" alt="PyPI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
-  <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.12+-green.svg" alt="Python 3.12+"></a>
-  <a href="https://docs.docker.com/compose/"><img src="https://img.shields.io/badge/Docker-Compose-2496ED.svg" alt="Docker"></a>
-  <a href="https://ata381.github.io/BibMedEd/"><img src="https://img.shields.io/badge/Docs-MkDocs-526CFE.svg" alt="Documentation"></a>
-  <a href="https://doi.org/10.5281/zenodo.20404321"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.20404321.svg" alt="DOI"></a>
-  <a href="CITATION.cff"><img src="https://img.shields.io/badge/cite-CITATION.cff-yellow.svg" alt="Cite this software"></a>
-  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs welcome"></a>
-  <a href="https://github.com/ata381/BibMedEd/issues"><img src="https://img.shields.io/github/issues/ata381/BibMedEd" alt="GitHub issues"></a>
-  <a href="https://github.com/ata381/BibMedEd/graphs/contributors"><img src="https://img.shields.io/github/contributors/ata381/BibMedEd" alt="Contributors"></a>
-</p>
+**Turn medical education papers into a searchable evidence matrix, with each finding linked to its source.**
 
-<p align="center">
-  <a href="https://ata381.github.io/BibMedEd/why-bibmeded/">Why BibMedEd?</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/whats-new/">What's New</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/case-study/">Case Study</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/">Documentation</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/deploy/">Self-Hosting</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/troubleshooting/">Troubleshooting</a> &bull;
-  <a href="https://ata381.github.io/BibMedEd/adapters/">Write an Adapter</a> &bull;
-  <a href="https://render.com/deploy?repo=https://github.com/ata381/BibMedEd">Deploy to Cloud</a> &bull;
-  <a href="ROADMAP.md">Roadmap</a> &bull;
-  <a href="CONTRIBUTING.md">Contribute</a>
-</p>
+[Open the browser workspace](https://ata381.github.io/BibMedEd/demo/import/) · [Explore a completed review](https://ata381.github.io/BibMedEd/demo/projects/1/results/) · [Self-host with Docker](#quick-start) · [Documentation](https://ata381.github.io/BibMedEd/) · [Cite BibMedEd](#citation)
 
----
+[![CI](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml/badge.svg)](https://github.com/ata381/BibMedEd/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/bibmeded.svg)](https://pypi.org/project/bibmeded/)
+[![MIT license](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20404321.svg)](https://doi.org/10.5281/zenodo.20404321)
 
-> **BibMedEd helps health professions education researchers document how they searched, screened, and analyzed the literature.** It keeps a methods log and exports a PRISMA flow diagram, a BIBLIO checklist, and a PRISMA-S search appendix for manuscript preparation.
->
-> **[Explore medical education papers](https://ata381.github.io/BibMedEd/demo/import/)** in your browser. Combine PubMed, Scopus, Web of Science, RIS and BibTeX exports. Review duplicates and compare studies that share keywords or MeSH terms. Save a `.bibmeded` project or export cleaned RIS or BibTeX. No account, installation or upload required. [See the import guide](https://ata381.github.io/BibMedEd/#import-references).
->
-> **[Try a sample review](https://ata381.github.io/BibMedEd/demo/projects/1/results/)** to explore a complete example and download its reporting files. [Follow the walkthrough](https://ata381.github.io/BibMedEd/sample-review/).
+Two studies mention simulation. One measures confidence immediately after feedback. The other tests clinical skills four weeks later. BibMedEd helps you find both papers, check what each measured and keep the reporting trail for your review.
 
-<p align="center">
-  <a href="https://ata381.github.io/BibMedEd/#user-interface-tour">
-    <img src="docs/assets/dashboard-hero.png" alt="BibMedEd analysis overview showing publication trends, top authors and bibliometric summaries (sample data)" width="900">
-  </a>
-  <br>
-  <em><a href="https://ata381.github.io/BibMedEd/#user-interface-tour">Explore the full UI tour</a></em>
-</p>
+| Your goal | Start here | Where the work lives |
+| --- | --- | --- |
+| Review references you already have | [Import PubMed, Scopus, Web of Science, RIS or BibTeX files](https://ata381.github.io/BibMedEd/demo/import/) | In your tab. Download a `.bibmeded` file before closing it. |
+| See a PRISMA flow diagram and example reports | [Walk through the synthetic review](https://ata381.github.io/BibMedEd/sample-review/) | A read-only sample on GitHub Pages. |
+| Run database searches and track screening decisions for one team | [Run the full application](#quick-start) | On a machine your team controls. |
+| Estimate search counts from a terminal | [Install the CLI](https://ata381.github.io/BibMedEd/scripting/#install-from-pypi-cli-only) | In your Python environment. |
 
-<p align="center">
-  <img src="docs/assets/tour.gif" alt="Animated walkthrough of BibMedEd: projects, PRISMA flow results, analysis dashboard with figures and a co-authorship network, and the export page" width="800">
-  <br>
-  <em>Synthetic sample data, running locally with <code>docker compose -f docker-compose.demo.yml up</code></em>
-</p>
+## Try a review
+
+Open the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/) and choose **Try an example → Evidence matrix**. Compare confidence immediately after practice with skills four weeks later. Then try your own files with the [import guide](https://ata381.github.io/BibMedEd/#import-references).
+
+1. Choose **Papers → Add finding** to record a note or direct quote with a page, section or theme. Imported RIS and BibTeX notes stay attached to their source copies.
+2. In **Evidence matrix → Edit study**, record the study design, participants and up to three outcomes with their timing. Mark a protocol as **Planned study**. For a paper with results, keep the authors’ conclusion alongside the individual findings.
+3. Choose **AI extraction → Review example** to practice with prewritten suggestions. Check each highlighted passage, edit or reject the suggestion, and choose **Save approved**. Filter by theme and choose **Export evidence CSV** for a spreadsheet with one row per paper.
+
+Supported browsers can process imported English abstracts on device. A [private installation](docs/deploy.md#optional-abstract-extraction-on-a-private-host) can also use a model on the API host. Server extraction is off by default. With your consent, the server receives each selected abstract and source ID. Only the abstract goes to the model. Check the original source before approving any suggestion.
+
+[![Checking an example finding against the highlighted sentence in its abstract](docs/assets/evidence-review.png)](docs/index.md#compare-evidence)
+
+**Download project** saves the editable review, including notes, in an unencrypted file. **Save approved** updates the open matrix. Neither action syncs your research notes to a server. Keep an original copy when working across versions.
 
 ## Features
 
-- **Multi-database search** — PubMed, OpenAlex, CrossRef, Semantic Scholar, Lens.org, and Europe PMC built-in, extensible to any source via plug-and-play adapters
-- **Automated deduplication** — Cross-database dedup by DOI and PMID
-- **Six analysis modules** — Publications, authors, countries, keywords, citations, journals
-- **Interactive visualizations** — D3.js co-authorship and keyword co-occurrence network graphs
-- **Reproducible methodology** — Every pipeline step logged, exportable as a citable `.txt` for your Methods section
-- **First-run onboarding** — One-click synthetic sample project for instant, network-free access to analyses and visualizations
-- **Standard exports** — .RIS (Zotero/EndNote), .CSV (Excel/Sheets), Web of Science plain text (VOSviewer/Bibliometrix), versioned .JSON, methodology log, PRISMA 2020 flow diagram (.svg), and a single-click `.zip` bundle of all six
-- **Programmatic access** — Auto-generated OpenAPI spec at `/openapi.json`, interactive Swagger UI at `/docs`, ReDoc at `/redoc`. Analysis responses carry a `schema_version` field for downstream pinning.
-- **Self-hostable** — Single `docker compose up` on any lab server, no cloud account needed
-- **Result cap** — Default 2,000 records (configurable up to 10,000). For PubMed below 10,000 the results page warns when upstream returned more than was fetched; for other sources and for PubMed at 10,000 truncation is not yet flagged ([#151](https://github.com/ata381/BibMedEd/issues/151)), so treat a count equal to the cap as truncated and check it with `bibmeded search --dry-run`
+The full self-hosted application supports the following workflows.
+
+- **Search** PubMed, OpenAlex, Crossref, Semantic Scholar, Lens.org and Europe PMC. Match records by DOI and PMID, review exclusions and keep a methods log.
+- **Analyze** publications, authors, countries, keywords, citations and journals. Explore co-authorship and keyword networks.
+- **Report** the search and screening process with a PRISMA flow diagram, BIBLIO worksheet, PRISMA-S appendix and screening log. Review the generated files before submission.
+- **Export** records in RIS, CSV, Web of Science plain text and versioned JSON, or download a ZIP bundle.
+- **Automate** via the OpenAPI specification at `/openapi.json`, Swagger UI at `/docs` or ReDoc at `/redoc`.
+
+**Search limits.** The default cap is 2,000 records and can be raised to 10,000. For PubMed below 10,000, the results page warns when more records matched than were fetched. For other sources and for PubMed at 10,000, [the warning may be missing](https://github.com/ata381/BibMedEd/issues/151). Check counts at the cap with `bibmeded search --dry-run` before reporting them.
+
+<details>
+<summary>Explore the full dashboard and architecture</summary>
+
+[![Bibliometric analysis dashboard with synthetic data](docs/assets/dashboard-hero.png)](https://ata381.github.io/BibMedEd/#user-interface-tour)
+
+![Sample project, screening flow, dashboard and export walkthrough](docs/assets/tour.gif)
 
 ## Architecture
 
@@ -83,9 +69,11 @@
                                                       └──────────────┘
 ```
 
+</details>
+
 ## Quick Start
 
-For live database searches, saved projects and team screening, run BibMedEd locally.
+Use a private development machine with Git and Docker Compose. **The API has no built-in login or per-project permissions.** Read the [security model](docs/deploy.md#security-model) first. The default Compose files publish ports on all host interfaces unless Docker is configured otherwise.
 
 ```bash
 git clone https://github.com/ata381/BibMedEd
@@ -93,31 +81,17 @@ cd BibMedEd/bibmeded
 docker compose up
 ```
 
-Open [http://localhost:3000](http://localhost:3000). That's it.
+Open [localhost:3000](http://localhost:3000). Choose **Explore sample project** to create an editable synthetic project on your machine, or start a search. The default Compose command loads development overrides.
 
-**Just want to look around?** Run the disposable, read-only local demo (SQLite, no Postgres or Redis) from `bibmeded/`: `docker compose -f docker-compose.demo.yml up --build`, then open [http://localhost:3100](http://localhost:3100).
+- **Disposable demo** — From `bibmeded/`, run `docker compose -f docker-compose.demo.yml up --build` and open [localhost:3100](http://localhost:3100).
+- **CLI only** — With Python 3.12 or newer, run `pip install bibmeded`, then `bibmeded search "medical education" --source openalex --dry-run`.
+- **Configuration** — See [source settings and API keys](docs/deploy.md#configuration) and [troubleshooting](docs/troubleshooting.md).
 
-Choose **Explore sample project** on the empty workspace to open a fully populated,
-clearly labeled synthetic corpus without making any external API calls.
-The sample behaves like a normal editable project: your changes persist, and deleting
-it before choosing **Explore sample project** again restores the bundled dataset.
-A sample project created by an earlier version receives the bundled search strategy
-when the database is migrated (`alembic upgrade head`, which the Docker entrypoint runs)
-or the next time you choose **Explore sample project**; searches you ran yourself are untouched.
+## Hosting
 
-> **Optional:** Create a free [NCBI API key](https://www.ncbi.nlm.nih.gov/account/) and add it to `.env` as `BIBMEDED_PUBMED_API_KEY=your_key`. BibMedEd then queries PubMed at 10 req/s instead of 3 req/s; `BIBMEDED_PUBMED_RATE_LIMIT` overrides the rate. Lens.org searches require a Lens Scholarly API token in `BIBMEDED_LENS_API_KEY`.
+The browser workspace and self-hosted software are free to use. There is currently no paid BibMedEd hosting service. To run a private team installation, start with the [self-hosting guide](docs/deploy.md#private-team-hosting).
 
-**CLI only, no Docker:** `pip install bibmeded` (Python 3.12+, [PyPI](https://pypi.org/project/bibmeded/)), then `bibmeded search "medical education" --dry-run` to estimate result counts from a terminal or notebook. See [Scripting](https://ata381.github.io/BibMedEd/scripting/#install-from-pypi-cli-only).
-
-See the full [Self-Hosting Guide](https://ata381.github.io/BibMedEd/deploy/) for configuration, reset, and dev setup. Stuck on a port clash, a PubMed rate limit, a missing Lens key or a search that never starts? See [Troubleshooting & FAQ](https://ata381.github.io/BibMedEd/troubleshooting/).
-
-## Deploy to Cloud
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ata381/BibMedEd)
-
-The Blueprint provisions PostgreSQL, Redis, FastAPI, Celery, and the Next.js frontend on Render.com's free tier. The frontend-to-API wiring of this one-click path has not yet been verified end to end; see [#93](https://github.com/ata381/BibMedEd/issues/93) before relying on it.
-
-> **Security model:** BibMedEd has **no built-in authentication**. It is a single-tenant tool meant for one research team, and every API endpoint trusts the numeric ID in the URL with no notion of an "owner" — there is no login, no per-project access control, nothing. The one-click deploy above provisions a **publicly reachable** `*.onrender.com` URL with zero credentials required, so anyone who has (or guesses) that link can list every project, export or bulk-edit their data, or delete them. Read the [Security model](https://ata381.github.io/BibMedEd/deploy/#security-model) section of the Self-Hosting Guide before deploying publicly, and put an IP allowlist or auth proxy in front — or just keep it on `localhost` / a private network, which is how BibMedEd is designed to be run.
+The root Render Blueprint is an unverified example. Its worker requires paid compute, and the browser needs a reachable API address. See [deployment limitations](docs/deploy.md#render-blueprints) and [issue #93](https://github.com/ata381/BibMedEd/issues/93).
 
 ## Write Your Own Adapter
 
@@ -140,7 +114,7 @@ class ScopusAdapter(BaseSourceAdapter):
         ...
 ```
 
-Drop it in `bibmeded/adapters/`, restart the worker, and it appears in the search UI automatically. The adapter registry handles discovery, and cross-database deduplication works via the `external_ids` field.
+From the repository root, place it in `bibmeded/bibmeded/adapters/`, restart the worker, and it appears in the search UI automatically. The adapter registry handles discovery, and cross-database deduplication works via the `external_ids` field.
 
 See the full [Writing Adapters](https://ata381.github.io/BibMedEd/adapters/) guide with `RawRecord` field reference and an annotated OpenAlex walkthrough.
 
@@ -165,7 +139,7 @@ Looking for a first task? Pick an open item from [`GOOD_FIRST_ISSUES.md`](GOOD_F
 | Workers | Celery with Redis broker |
 | Database | PostgreSQL 16 |
 | Analysis | NetworkX, scikit-learn, scipy |
-| Deployment | Docker Compose, Render.com Blueprint |
+| Deployment | Docker Compose for the full app, GitHub Pages for the docs and demo |
 
 ## Citation
 

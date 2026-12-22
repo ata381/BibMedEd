@@ -10,9 +10,10 @@ interface AnalysisProps {
   records: ReferenceRecord[];
   metadata: ReportMetadata;
   onBack: () => void;
+  onKeyword: (label: string) => void;
 }
 
-export function BrowserAnalysis({ records, metadata, onBack }: AnalysisProps) {
+export function BrowserAnalysis({ records, metadata, onBack, onKeyword }: AnalysisProps) {
   const report = useMemo(() => analyzeReferences(records), [records]);
   const { timeline, citations, missing } = report;
   const years = timeline.map(({ year, count }) => ({ label: String(year), count }));
@@ -36,14 +37,14 @@ export function BrowserAnalysis({ records, metadata, onBack }: AnalysisProps) {
         <Chart title="Publications by year" rows={years} missing={missing.year} />
         <Chart title="Top journals" rows={report.journals.slice(0, 10)} missing={missing.journal} />
         <Chart title="Top author names" rows={report.authors.slice(0, 10)} missing={missing.authors} />
-        <Chart title="Top keywords" rows={report.keywords.slice(0, 10)} missing={missing.keywords} />
+        <Chart title="Top keywords" onKeyword={onKeyword} rows={report.keywords.slice(0, 10)} missing={missing.keywords} />
       </div>
       <p className="text-sm leading-relaxed text-on-surface-muted">Bars count records. Only years present in the files appear. Rankings show up to ten labels, counted once per record regardless of case or spacing. Name variants can split one author, and different authors may share a name. Missing citation counts are unknown.</p>
     </>
   );
 }
 
-function Chart({ title, rows, missing }: { title: string; rows: Frequency[]; missing: number }) {
+function Chart({ title, rows, missing, onKeyword }: { onKeyword?: (label: string) => void; title: string; rows: Frequency[]; missing: number }) {
   const peak = rows.reduce((max, row) => Math.max(max, row.count), 0);
   return (
     <Card as="section" className="min-w-0">
@@ -53,7 +54,9 @@ function Chart({ title, rows, missing }: { title: string; rows: Frequency[]; mis
         <ol className="space-y-3 max-h-96 overflow-auto text-sm">
           {rows.map(({ label, count }) => (
             <li key={label} className="grid grid-cols-[minmax(0,1fr)_1fr_3rem] gap-3 items-center">
-              <span className="[overflow-wrap:anywhere]">{label}</span>
+              {onKeyword ?
+                <button className="text-left text-primary underline [overflow-wrap:anywhere]" onClick={() => onKeyword(label)}>{label}</button> :
+                <span className="[overflow-wrap:anywhere]">{label}</span>}
               <span aria-hidden="true" className="bg-surface-sunken"><span className="block h-2.5 bg-primary" style={{ width: `${100 * count / peak}%` }} /></span>
               <strong className="text-right tabular-nums">{count}</strong>
             </li>
