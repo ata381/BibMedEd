@@ -41,6 +41,121 @@ The database schema is created automatically on first startup.
 
     Treat an unprotected BibMedEd deployment the same way you'd treat an admin panel with no login screen — because that's exactly what it is.
 
+## Optional abstract extraction on a private host
+
+The API can ask a local model for passages about methods, population, outcome
+and reported findings. A reviewer decides what to accept. This route never
+writes to a project, runs a search or queues a job. **Disabled by default.**
+Public demos, GitHub Pages and ordinary analysis need no model or token.
+
+### Before enabling the service
+
+- Run the API and the model on the same host, or in the same network namespace.
+  The model must provide a local Chat Completions endpoint with strict JSON
+  schema output. Use a text-only model with tools, retrieval, remote forwarding,
+  request logging and history disabled. Configure it to reject overlong inputs
+  instead of truncating them. Test with synthetic abstracts first.
+- Keep the API private. An authenticated, same-origin reverse proxy decides
+  which reviewers have permission to request extraction. Only the proxy and
+  API hold the extraction credential. This does not add project logins or
+  change the access model of other routes.
+- Confirm processing location, retention, cost and permitted data with the
+  operator. Tell reviewers how abstracts are handled and get consent for
+  their selection. Verify imported notes stay out of public fields. A private
+  note already mislabeled as an abstract cannot be detected by the API.
+
+### Settings
+
+Set these variables on the API process. The default Compose stack leaves
+extraction off. A model in another container is outside the API container's
+loopback interface unless the two share a network namespace.
+
+| API setting | Meaning |
+| --- | --- |
+| `BIBMEDED_EXTRACTION_ENABLED` | Set to `true` only for an authorized installation. Read-only mode takes precedence. |
+| `BIBMEDED_EXTRACTION_ORIGIN` | Exact browser origin, e.g. `https://review.example.org`. No path, trailing slash or wildcard. HTTP is accepted only for local development. |
+| `BIBMEDED_EXTRACTION_TOKEN` | Dedicated random bearer secret shared with the proxy. Use at least 32 random bytes encoded as hex or URL-safe base64. Keep it out of the frontend, version control and logs. |
+| `BIBMEDED_EXTRACTION_MODEL_URL` | Full loopback URL, e.g. `http://127.0.0.1:8080/v1/chat/completions`. Only literal `127.0.0.1` and `[::1]` are allowed. |
+| `BIBMEDED_EXTRACTION_MODEL` | Model name served by the local endpoint. |
+| `BIBMEDED_EXTRACTION_MAX_UNITS` | Maximum UTF-16 code units per abstract, default 100,000. Lower this to a tested limit for your model. |
+| `BIBMEDED_EXTRACTION_PER_MINUTE` | Default 30 calls in a rolling minute per API worker. One active inference per worker. Restarting clears the counter. Apply a shared quota at the proxy for multiple workers. |
+
+Use the compatible review workspace with `NEXT_PUBLIC_AI_EXTRACTION=true` at
+frontend build time only after the backend is ready. This public flag only
+controls visibility. The browser sends the request to its own origin even
+when the main API uses a different base URL. Keep the Pages build flag unset.
+
+### Same-origin proxy example
+
+For an existing private HTTPS site, add a dedicated location to the nginx
+server that serves the workspace. The password file contains only permitted
+reviewers. Keep the rest of the site behind its existing access controls.
+The included secret file is managed separately and contains one directive
+of the form `proxy_set_header Authorization "Bearer REPLACE_WITH_YOUR_SECRET";`.
+Restrict its permissions. Avoid logging request data, credentials, query
+strings or model responses in the proxy, application server or monitoring.
+
+```nginx
+# In the http context
+limit_req_zone $binary_remote_addr zone=abstracts:10m rate=30r/m;
+
+# Inside the existing HTTPS server
+location = /api/extractions {
+    auth_basic "Evidence review";
+    auth_basic_user_file /etc/nginx/extraction-reviewers;
+    limit_req zone=abstracts burst=5 nodelay;
+    limit_req_status 429;
+    client_max_body_size 640k;
+    client_body_buffer_size 640k;
+    access_log off;
+    proxy_cache off;
+    proxy_buffering off;
+    proxy_next_upstream off;
+    proxy_read_timeout 85s;
+    proxy_set_header Cookie "";
+    proxy_set_header Referer "";
+    include /etc/nginx/private/extraction-token.conf;
+    proxy_pass http://127.0.0.1:8000;
+}
+```
+
+Preserve the browser's actual Origin header. Check the [nginx authentication](https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html),
+[proxy](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) and
+[request limit](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html)
+directives against your configuration. Keep access logs disabled or scrubbed
+on the upstream server too.
+
+### Wire format and checks
+
+`POST /api/extractions` accepts UTF-8 `application/json` with exactly two
+fields. For example, submit one synthetic source copy.
+
+```json
+{"recordId":"1.1","abstract":"Forty residents completed a survey."}
+```
+
+The response echoes the caller's source copy ID. Only the abstract goes
+into the model prompt. An example response follows.
+
+```json
+{"recordId":"1.1","suggestions":[{"field":"methods","value":"survey","passage":"Forty residents completed a survey."}]}
+```
+
+The ID uses a source number from 1 to 50 and an entry number from 1 to
+10,000. It has no authorization role. The API accepts at most one suggestion
+each for methods, population and outcome, plus three distinct findings.
+Each passage must match the abstract exactly within 1,000 UTF-16 units.
+Values must occur verbatim inside their supporting passages. A finding
+retains the complete selected passage to preserve context. A matching
+excerpt can still omit context or be classified incorrectly. Check every
+suggestion against the paper. An empty list is a valid result.
+
+Expect 404 when disabled, 401 for missing credentials, 403 for read-only
+or origin restrictions, 400 or 422 for invalid input, 429 for worker limits,
+and 502 or 504 on provider failure or timeout. Model replies over 128 KiB
+are rejected. There are no automatic retries. Disable the API flag and
+restart the API to withdraw access.
+
 ## Public read-only demo
 
 [Open the interactive sample on GitHub Pages](https://ata381.github.io/BibMedEd/demo/projects/1/results/). GitHub Actions builds the sample from BibMedEd's synthetic data and publishes the screens, analysis results, and exports alongside these docs.

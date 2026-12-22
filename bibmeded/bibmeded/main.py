@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from bibmeded.config import settings, unrecognised_env_vars
 from bibmeded.read_only import ReadOnlyMiddleware, ReadOnlyViolation, read_only_violation_handler
 from bibmeded.request_context import request_id_ctx
-from bibmeded.routers import projects, search, publications, analysis, export, adapters
+from bibmeded.routers import projects, search, publications, analysis, export, adapters, extractions
 
 
 _CLIENT_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
@@ -117,11 +117,20 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
-        rid = _client_request_id(request.headers.get("x-request-id")) or uuid.uuid4().hex[:12]
+        prefix = request.scope.get("root_path", "").rstrip("/")
+        private = request.scope["path"].rstrip("/") in (extractions.PATH, prefix + extractions.PATH)
+        supplied = None if private else _client_request_id(request.headers.get("x-request-id"))
+        rid = supplied or uuid.uuid4().hex[:12]
         token = request_id_ctx.set(rid)
         start = time.perf_counter()
         try:
             response = await call_next(request)
+        except Exception:
+            if not private:
+                raise
+            # A validation or transport traceback can embed the abstract. Keep
+            # even unexpected failures out of the general exception logger.
+            response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
         finally:
             elapsed_ms = (time.perf_counter() - start) * 1000.0
             logger.info(
@@ -133,6 +142,8 @@ def create_app() -> FastAPI:
             )
             request_id_ctx.reset(token)
         response.headers["x-request-id"] = rid
+        if private:
+            response.headers["cache-control"] = "no-store"
         return response
 
     @app.exception_handler(Exception)
@@ -158,6 +169,8 @@ def create_app() -> FastAPI:
     app.include_router(analysis.router)
     app.include_router(export.router)
     app.include_router(adapters.router)
+    if settings.extraction_enabled and not settings.read_only:
+        app.include_router(extractions.create_router(settings))
 
     @app.get("/api/health")
     def health_check():
