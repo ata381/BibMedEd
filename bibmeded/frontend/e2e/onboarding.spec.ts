@@ -132,3 +132,42 @@ test("the first personal finding appears in the evidence matrix without a server
   await expect(matrix.getByRole("cell").filter({ hasText: "Eight graduates stayed locally." })).toBeFocused();
   expect(writes).toEqual([]);
 });
+
+test("the download prompt keeps a manual finding and its location for a fresh tab", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 });
+  const writes = await openImport(page);
+  const note = "Eight graduates stayed locally.";
+  const location = "p. 7, Table 2";
+  await page.getByLabel("Reference files", { exact: true }).setInputFiles({
+    ...personalFile,
+    buffer: Buffer.from(personalFile.buffer.toString() + "TY  - JOUR\nTI  - Tutor feedback\nER  -\nTY  - JOUR\nTI  - Peer learning\nER  -\n"),
+  });
+  await button(page, "Start with paper 01").click();
+  const editor = page.getByRole("dialog");
+  await editor.getByLabel("Note or finding").fill(note);
+  await editor.getByLabel("Page or section").fill(location);
+  await button(page, "Save finding").click();
+  await button(page, "See in matrix").click();
+  const cell = page.getByRole("cell").filter({ hasText: note });
+  await expect(cell).toBeFocused();
+  await expect(cell.getByText(note)).toBeInViewport();
+  await expect(cell.getByText(/View passage/)).toHaveCount(0);
+  if (!isMobile) await expect(button(page, "Download project")).toBeInViewport({ ratio: 1 });
+
+  const [file] = await Promise.all([page.waitForEvent("download"), button(page, "Download to keep changes").click()]);
+  expect(file.suggestedFilename()).toBe("review.bibmeded");
+  const fresh = await page.context().newPage();
+  const freshWrites = await openImport(fresh);
+  await fresh.getByLabel("Project file", { exact: true }).setInputFiles({
+    name: "bibmeded-evidence.csv", mimeType: "text/csv", buffer: Buffer.from("Paper,Findings"),
+  });
+  await expect(fresh.getByRole("main").getByRole("alert")).toContainText(".bibmeded file from Download project");
+  const [picker] = await Promise.all([fresh.waitForEvent("filechooser"), button(fresh, "Open project").click()]);
+  await picker.setFiles({ name: file.suggestedFilename(), mimeType: "application/json", buffer: await readFile(await file.path()) });
+  await button(fresh, "Evidence matrix").click();
+  const row = fresh.getByRole("row").filter({ hasText: title });
+  await expect(row.getByText(note, { exact: true })).toBeVisible();
+  await expect(row.getByText(location, { exact: true })).toBeVisible();
+  await expect(row.getByText(/View passage/)).toHaveCount(0);
+  expect([...writes, ...freshWrites]).toEqual([]);
+});

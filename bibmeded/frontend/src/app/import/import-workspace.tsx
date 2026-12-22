@@ -19,6 +19,7 @@ import { DuplicateReview } from "./duplicate-review";
 import { ReferenceDownloads } from "./reference-downloads";
 
 const downloadStarted = "Download started · Check your downloads";
+const newImport = "Project not yet downloaded";
 
 export function ImportWorkspace() {
   const {
@@ -63,7 +64,7 @@ export function ImportWorkspace() {
     setDirty(true);
     setProject(next);
     setError("");
-    setStatus(message ? message + " · Download to keep changes" : "Changes since last download");
+    setStatus(message || "Changes since last download");
   }
 
   function replace(next: ReviewProject, message = "Project reopened", guide = false) {
@@ -89,6 +90,9 @@ export function ImportWorkspace() {
     setError("");
     try {
       if (mode === "project") {
+        if (files.length === 1 && /\.csv$/i.test(files[0].name)) {
+          throw new Error("To resume a review, open the .bibmeded file from Download project. An evidence CSV is a spreadsheet. For a Scopus CSV, use " + (hasData ? "Add files." : "Choose files."));
+        }
         if (files.length !== 1 || !/\.bibmeded$/i.test(files[0].name)) {
           throw new Error("Open one .bibmeded project at a time, separately from reference files.");
         }
@@ -110,7 +114,7 @@ export function ImportWorkspace() {
       change({ ...project, sources: next });
       setShowFiles(next.some(s => s.skipped || s.warnings.length));
       if (!hasData) {
-        setStatus("Project not yet downloaded");
+        setStatus(newImport);
         setGuiding(true);
       }
       setAnalyzing(false);
@@ -204,7 +208,12 @@ export function ImportWorkspace() {
             ? "These references are synthetic. Leave the example to import your own papers."
             : "Download before leaving. Notes are unencrypted."}</p>
         </>}
-        <p role="status" className="font-semibold text-primary">{reading ? "Reading files…" : status}</p>
+        <p role="status" className="font-semibold">{reading ? "Reading files…" : status}</p>
+        {dirty && !reading && status !== downloadStarted && status !== newImport && (
+          <button type="button" className="min-h-8 font-semibold text-primary underline underline-offset-2" onClick={save}>
+            Download to keep changes
+          </button>
+        )}
         {dirty && !reading && status === downloadStarted && (
           <button type="button" className="min-h-8 font-semibold text-primary underline"
             onClick={() => { setDirty(false); setStatus("Project saved"); }}>I saved the file</button>

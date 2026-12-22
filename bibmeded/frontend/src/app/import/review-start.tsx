@@ -96,7 +96,7 @@ export function ReviewStart({ reading, dragging, chooseFiles, practice }: Props)
         <SampleMatrix />
         <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-5 sm:gap-4">
           <Button variant="outline" className="max-w-full whitespace-normal!" trailingIcon="arrowRight" disabled={reading} onClick={practice}>Try an example</Button>
-          <p className="min-w-0 flex-[1_1_15rem] text-sm text-on-surface-muted">Practice adding findings with three fictional papers, separate from your review.</p>
+          <p className="min-w-0 flex-[1_1_15rem] text-sm text-on-surface-muted">Practice with these two papers and a third fictional study. Your review stays separate.</p>
         </div>
       </section>
     </div>

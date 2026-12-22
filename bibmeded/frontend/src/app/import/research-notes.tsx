@@ -322,7 +322,10 @@ export function ResearchEditor({ target, project, themes, onClose, onSave }: {
             </>}
           </>
         )}
-        {!practice && <p className="text-sm text-on-surface-muted">Download the project to keep your work after closing this tab.</p>}
+        {!practice && <p className="text-sm text-on-surface-muted">
+          {target.guided && !support && "Manual notes stay with this paper. Enter the page or section to find the passage again. "}
+          Download the project to keep your work after closing this tab.
+        </p>}
         {error && <p role="alert" className="text-danger">{error}</p>}
         {removing && <p role="alert" className="font-semibold">Remove {study ? "these study details" : "this " + entry} from this project?</p>}
         <div className="flex flex-wrap items-center justify-end gap-2">

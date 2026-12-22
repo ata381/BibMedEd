@@ -123,8 +123,8 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
           <p className="font-semibold">{hasFinding ? "Your first finding is saved in this tab"
             : project.example ? "Practice recording one finding" : "Record your first finding"}</p>
           <p className="mt-1 text-on-surface-muted">{hasFinding ? (project.example
-            ? "See the finding beside its source. Choose Leave example when you’re ready to use your own papers."
-            : "See the finding beside its source, then download your project to keep your work.")
+            ? "Use Edit study to fill the other columns. Choose Leave example to start with your papers."
+            : "Use Edit study to fill the other columns. Download your project to keep your work.")
             : first.byId.get(first.group.preferredId)?.record.abstract ? "Read the abstract, record one result and note where you found it."
             : "Open the paper alongside BibMedEd and record one result with its page or section."}</p>
         </div>
@@ -132,8 +132,10 @@ export function ReferenceList({ groups, excluded, latestBatch, project, onChange
           viewMatrix();
           requestAnimationFrame(() => {
             const cell = results.current?.querySelector<HTMLElement>("[data-has-finding]");
-            cell?.focus({ preventScroll: true });
-            cell?.scrollIntoView({ block: "center" });
+            if (!cell) return;
+            cell.focus({ preventScroll: true });
+            if (cell.getBoundingClientRect().bottom + window.scrollY <= window.innerHeight) window.scrollTo(0, 0);
+            else cell.scrollIntoView({ block: "center" });
           });
         }}>See in matrix</Button> :
           <Button className="bg-primary! text-on-primary! hover:bg-primary-hover!" trailingIcon="arrowRight" onClick={() => setEditor({
