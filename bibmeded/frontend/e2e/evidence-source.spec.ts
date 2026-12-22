@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { readFiles } from "../src/app/import/files";
 import { evidenceCsv, evidenceRows } from "../src/lib/evidence";
+import { applyApproved, candidate, checkSuggestions } from "../src/lib/extraction";
 import { emptyProject, type ReviewProject } from "../src/lib/project-types";
 import { resolveProject } from "../src/lib/review-project";
 import { installMockApi } from "./mock-api";
@@ -72,17 +73,24 @@ test("manual corrections keep, flag or unlink each approved passage separately",
 });
 
 test("clearing an outcome preserves the links of later outcomes and the authors’ conclusion", async ({ page }) => {
-  const project = await review();
+  const outcomes = ["Recall at baseline", "Recall at one week", "Recall at six weeks"];
+  const conclusion = "Recall remained stable.";
+  const abstract = outcomes.join(". ") + ". " + passage + " " + conclusion;
+  const initial = emptyProject();
+  initial.sources = await readFiles([], [
+    new File(["TY  - JOUR\nTI  - Recall\nDO  - 10.1000/a\nER  -"], "first.ris"),
+    new File(["TY  - JOUR\nTI  - Recall again\nDO  - 10.1000/a\nAB  - " + abstract + "\nER  -"], "second.ris"),
+  ]);
+  const paper = candidate(evidenceRows(resolveProject(initial).groups, [], [])[0])!;
+  const { items } = checkSuggestions(paper, "server", { suggestions: [
+    { field: "reported", value: passage, passage },
+    ...outcomes.map(value => ({ field: "outcome", value, passage: value })),
+    { field: "finding", value: passage, passage },
+    { field: "conclusion", value: conclusion, passage: conclusion },
+  ] });
+  expect(items).toHaveLength(6);
+  const project = applyApproved(initial, items.map(item => ({ ...item, decision: "approved" })));
   const study = project.studies[0];
-  const span = study.support!.population!;
-  const other = study.support!.methods!;
-  study.status = "reported";
-  study.conclusion = passage;
-  study.support = { ...study.support, status: span, conclusion: span };
-  study.extraOutcomes = [
-    { text: "Recall at one week", support: other },
-    { text: "Recall at six weeks", support: span },
-  ];
   await installMockApi(page, { readOnly: true });
   await page.goto("/import");
   await page.getByLabel("Project file", { exact: true }).setInputFiles({
@@ -94,17 +102,18 @@ test("clearing an outcome preserves the links of later outcomes and the authors�
   await expect(matrix).toContainText("Authors’ conclusion");
   await matrix.getByRole("button", { name: /Edit study.*2\.1/ }).click();
   const editor = page.getByRole("dialog");
-  await editor.getByLabel("Outcome", { exact: true }).clear();
-  await editor.getByLabel("Outcome 2", { exact: true }).fill("Recall at seven days");
-  await editor.getByLabel("Unlink passage for outcome 3").check();
+  await editor.getByRole("textbox", { name: "Outcome", exact: true }).clear();
+  await editor.getByRole("textbox", { name: "Outcome 2", exact: true }).fill("Recall at seven days");
+  await editor.getByRole("checkbox", { name: "Unlink passage for outcome 3" }).check();
   await editor.getByRole("button", { name: "Save study" }).click();
   await expect(matrix).toContainText("Recall at seven days");
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download project" }).click();
   const result = JSON.parse(await readFile(await (await download).path(), "utf8")) as ReviewProject;
   expect(result.studies[0]).toMatchObject({
-    status: "reported", conclusion: passage, outcome: "Recall at seven days",
-    support: { outcome: { ...other, edited: true }, status: span, conclusion: span },
+    status: "reported", conclusion, outcome: "Recall at seven days",
+    support: { outcome: { ...study.extraOutcomes![0].support, edited: true },
+      status: study.support!.status, conclusion: study.support!.conclusion },
   });
   expect(result.studies[0].extraOutcomes).toEqual([{ text: "Recall at six weeks" }]);
 });

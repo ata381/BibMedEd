@@ -145,7 +145,7 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
       } else break;
     }
   }
-  function valuePart(comment = false): string | null {
+  function valuePart(allowEmbeddedEntries = false): string | null {
     const open = text[pos];
     if (open !== "{" && open !== '"') {
       token.lastIndex = pos;
@@ -166,7 +166,7 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
       else if (char === "}") {
         if (!depth) return null;
         depth--;
-      } else if (!comment && char === "\n") {
+      } else if (!allowEmbeddedEntries && char === "\n") {
         // A missing closing brace must not consume the next indented entry.
         nextEntry.lastIndex = pos + 1;
         if (nextEntry.test(text)) return null;
@@ -205,10 +205,18 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
       const field = key.exec(text);
       if (!field) { valid = false; break; }
       pos = key.lastIndex;
+      const name = field[1].toLowerCase();
+      // An entry pasted into a private note must never become a public record,
+      // even when an unterminated note makes the next boundary ambiguous.
+      const privateNote = ["note", "annote", "annotation", "notes"].includes(name);
       const parts: string[] = [];
       while (true) {
-        const part = valuePart();
-        if (part === null) { valid = false; break; }
+        const part = valuePart(privateNote);
+        if (part === null) {
+          if (privateNote) warn("A malformed BibTeX note may hide later references. Check the original file and import again.");
+          valid = false;
+          break;
+        }
         parts.push(part);
         space();
         if (text[pos] !== "#") break;
@@ -216,7 +224,6 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
         space();
       }
       if (!valid) break;
-      const name = field[1].toLowerCase();
       if (name === "note") addNote(fields, latex(parts.join("")));
       else add(fields, name, parts.join(""));
     }
