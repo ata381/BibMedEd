@@ -197,7 +197,7 @@ function ExtractionDialog({ project, page, matches, onChange, close }: Props & {
       <div className="flex items-start gap-2 rounded-md bg-primary-container/40 p-3 text-sm">
         <Icon name={project.example ? "flask" : "shield"} className="text-primary" size={18} />
         {project.example ? <p><strong>Synthetic example.</strong> Review prewritten suggestions. No AI model runs or receives data.</p>
-          : origin === "server" ? <p>The server may use an AI provider. Only selected abstracts and source IDs will be sent. Your notes stay here.</p>
+          : origin === "server" ? <p>BibMedEd sends each selected abstract and its source ID to your server. Only the abstract goes to the model on that server. Your notes stay in this tab.</p>
           : !ready.length ? <p>Import references with abstracts or use Edit study to enter details manually.</p>
           : available === "checking" ? <p role="status">Checking for a browser model…</p>
           : available === "timed-out" ? <p role="alert">The browser model check timed out.{" "}

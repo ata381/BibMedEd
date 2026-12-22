@@ -154,6 +154,13 @@ test("server extraction rejects mismatches, bad payloads and private error bodie
     globalThis.fetch = async () => response;
     await expect(extractOnServer("1.1", abstract, signal)).rejects.toThrow("invalid");
   }
-  globalThis.fetch = async () => new Response("private response", { status: 403 });
-  await expect(extractOnServer("1.1", abstract, signal)).rejects.toThrow("do not have access");
+  for (const [status, message] of [
+    [401, "do not have access"], [403, "do not have access"], [404, "unavailable on this server"],
+    [422, "model’s length limit"], [429, "limit was reached"], [504, "timed out"],
+  ] as const) {
+    globalThis.fetch = async () => new Response("private response", { status });
+    const request = extractOnServer("1.1", abstract, signal);
+    await expect(request).rejects.toThrow(message);
+    await expect(request).rejects.not.toThrow("private response");
+  }
 });

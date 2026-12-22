@@ -188,7 +188,10 @@ export async function extractOnServer(recordId: string, abstract: string, signal
     throw new ExtractionError("Could not reach the extraction service. Try again or review this paper manually.");
   }
   if (response.status === 401 || response.status === 403) throw new ExtractionError("You do not have access to server extraction.");
+  if (response.status === 404) throw new ExtractionError("Extraction is unavailable on this server. Use on-device extraction or enter details manually.");
+  if (response.status === 422) throw new ExtractionError("The server could not accept this abstract. Check the source text and the model’s length limit.");
   if (response.status === 429) throw new ExtractionError("The extraction limit was reached. Try again later.");
+  if (response.status === 504) throw new ExtractionError("Server extraction timed out. Try again or enter details manually.");
   if (!response.ok) throw new Error("Server extraction failed. Try again or review this paper manually.");
   const text = await readResponse(response, signal);
   signal.throwIfAborted();

@@ -247,6 +247,7 @@ test("the server option needs fresh consent and only processes selected included
   const dialog = page.getByRole("dialog");
   await expect(dialog).not.toContainText("Study two");
   await dialog.getByLabel("Process abstracts").selectOption("server");
+  await expect(dialog).toContainText("Only the abstract goes to the model on that server.");
   const consent = dialog.getByRole("checkbox", { name: /Allow the selected abstracts/ });
   await consent.check();
   await button(page, "Clear selection").click();
