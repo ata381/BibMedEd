@@ -1,7 +1,37 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { checkReviewHistory } from "./review-history";
 
 test.skip(!process.env.PLAYWRIGHT_PAGES_DEMO, "Requires the static Pages build and no backend.");
+
+test("the Pages demo keeps private evidence across Back and Forward", async ({ page, isMobile }) => {
+  const missingSegments: string[] = [];
+  page.on("response", response => {
+    const path = new URL(response.url()).pathname;
+    if (path.includes("/__next.") && response.status() >= 400) missingSegments.push(path);
+  });
+  await checkReviewHistory(page, isMobile);
+  expect(missingSegments).toEqual([]);
+});
+
+test("the synthetic approval walkthrough works offline and never contacts an AI service", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", r => { if (!["GET", "HEAD"].includes(r.method())) sent.push(r.url()); });
+  await page.goto("import/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Try an example").click();
+  await button("Evidence matrix").click();
+  await page.context().setOffline(true);
+  await button("AI extraction").click();
+  await expect(page.getByRole("dialog")).toContainText("prewritten suggestions");
+  await button("Review example").click();
+  await expect(page.getByRole("dialog").locator("mark")).toHaveText("rated their confidence");
+  await button("Approve").click();
+  await button("Save approved (1)").click();
+  await button("Save approved only").click();
+  await expect(page.getByRole("table")).toContainText("Self-reported confidence rating");
+  expect(sent).toEqual([]);
+});
 
 test("the Pages sample runs without a backend and downloads the reporting files", async ({ page, baseURL }) => {
   if (!baseURL) throw new Error("Set PLAYWRIGHT_BASE_URL to the static demo URL.");
@@ -117,6 +147,7 @@ test("medical education papers connect through shared keywords offline", async (
   await context.setOffline(true);
   await page.getByRole("button", { name: "Try an example" }).click();
   await expect(page.getByText("3 in analysis · 0 excluded")).toBeVisible();
+  await page.getByRole("button", { name: "Import details" }).click();
   await expect(page.getByText(/example.nbib · PubMed/)).toBeVisible();
   await expect(page.getByText(/example.csv · Scopus/)).toBeVisible();
   await expect(page.getByText(/example.txt · Web of Science/)).toBeVisible();

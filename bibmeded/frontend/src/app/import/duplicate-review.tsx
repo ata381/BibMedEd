@@ -29,6 +29,7 @@ function CopyDetails({ member, label }: { member: ReviewMember; label: string })
       <p>{record.journal || "Journal unavailable"} · {record.year ?? "Undated"} · {record.citations === null ? "Citations unknown" : `${record.citations} ${record.citations === 1 ? "citation" : "citations"}`}</p>
       <p>DOI {record.doi ?? "—"} · PMID {record.pmid ?? "—"}</p>
       {record.keywords.length > 0 && <p>{record.keywords.join(" · ")}</p>}
+      {record.notes?.map((text, i) => <p key={i} className="whitespace-pre-wrap"><strong>Imported note · </strong>{text}</p>)}
       {record.abstract ? (
         <details>
           <summary className="cursor-pointer font-semibold text-primary">Abstract<span className="sr-only"> for {record.title}</span></summary>
@@ -164,13 +165,13 @@ export function DuplicateReview({ project, view, onChange }: ReviewProps) {
   };
 
   return (
-    <Card as="section" aria-label="Duplicate review" padding="sm">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <Card as="section" aria-label="Duplicate review" padding={open ? "sm" : "none"} className={open ? "" : "border-0! bg-transparent!"}>
+      <div className="flex flex-wrap items-center gap-x-3">
         <p className="text-sm font-semibold" role="status">
-          {groupedPapers} {groupedPapers === 1 ? "paper" : "papers"} with multiple copies · {matches} {matches === 1 ? "match" : "matches"}{separated > 0 && ` · ${separated} kept separate`}
+          <span className="max-sm:sr-only">{groupedPapers} {groupedPapers === 1 ? "paper" : "papers"} with multiple copies · </span>{matches} {matches === 1 ? "match" : "matches"}{separated > 0 && ` · ${separated} kept separate`}
           {view.conflicts.length > 0 && <span className="text-warning"> · {view.conflicts.length} unresolved</span>}
         </p>
-        <Button size="sm" variant="outline" aria-expanded={open} aria-controls={panelId}
+        <Button size="sm" variant="ghost" className="text-primary! underline" aria-expanded={open} aria-controls={panelId}
           onClick={() => show(open ? null : view.conflicts[0]?.member.id ?? items[0].member.id)}>
           {open ? "Hide matches" : "Review matches"}
         </Button>
@@ -205,7 +206,7 @@ export function DuplicateReview({ project, view, onChange }: ReviewProps) {
                   <CopyDetails member={member} label={split ? "Separate paper" : chosen ? "Preferred" : "Other copy"} />
                 </div>
                 {!split && <p className="text-sm text-on-surface-muted [overflow-wrap:anywhere]">
-                  Changing the preferred copy keeps the paper’s identifiers and screening decision.
+                  Changing the preferred copy keeps the paper’s identifiers and screening decision. Analysis uses the chosen abstract and keywords. Notes stay linked to their source copies.
                   {" "}DOI {group.record.doi ?? "—"} · PMID {group.record.pmid ?? "—"}
                 </p>}
                 <div className="flex flex-wrap gap-2">

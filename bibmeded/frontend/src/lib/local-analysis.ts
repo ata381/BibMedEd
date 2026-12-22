@@ -105,7 +105,7 @@ export function analyzeReferences(records: ReferenceRecord[]): ReferenceAnalysis
   };
 }
 
-function csvCell(value: string | number | null) {
+export function csvCell(value: string | number | null) {
   const text = String(value ?? "").replace(/[\r\n\t]+/g, " ");
   // Some spreadsheet readers strip leading spaces or invisible characters before evaluation.
   const formula = /^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(text.normalize("NFKC"));

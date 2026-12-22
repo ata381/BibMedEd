@@ -7,6 +7,8 @@ export const formatNames = {
   ris: "RIS", bibtex: "BibTeX", pubmed: "PubMed", scopus: "Scopus", wos: "Web of Science",
 } as const;
 export type ReferenceFormat = keyof typeof formatNames;
+export const MAX_IMPORTED_NOTES = 500;
+export const MAX_IMPORTED_NOTE = 100_000;
 
 export type ReferenceRecord = {
   format: ReferenceFormat;
@@ -18,30 +20,60 @@ export type ReferenceRecord = {
   doi: string | null;
   pmid: string | null;
   abstract: string | null;
+  notes?: string[];
   keywords: string[];
   indexedKeywords?: number[];
   type: string | null;
   citations: number | null;
 };
 
+function addNote(fields: Fields, value: string) {
+  const clean = value.trim();
+  if (!clean) return;
+  if (!fields.has("note")) fields.set("note", []);
+  fields.get("note")!.push(clean);
+}
+
 function* risEntries(text: string, warn: Warn): Generator<Fields | null> {
   let fields: Fields | null = null;
   let tag = "";
   let parts: string[] = [];
-  for (const [line] of text.matchAll(/[^\n]+/g)) {
-    const match = /^\s*([A-Z][A-Z0-9]|PMID|FAU)[ \t]+-[ \t]?(.*)$/i.exec(line);
+  let recordIndent = "";
+  let noteIndent = "";
+  let noteStart = 0;
+  function finishField(end: number) {
+    if (!fields) return;
+    // Keep paragraph breaks without allocating a line array for long notes.
+    if (tag === "N1") addNote(fields, text.slice(noteStart, end).replace(/\n[ \t]+/g, "\n"));
+    else add(fields, tag, parts.join(" "));
+  }
+  for (const { 0: line, index } of text.matchAll(/[^\n]+/g)) {
+    const match = /^(\s*)([A-Z][A-Z0-9]|PMID|FAU)[ \t]+-[ \t]?([^\n]*)$/i.exec(line);
     if (!match) {
-      if (fields && line.trim()) parts.push(line.trim());
+      if (fields && tag !== "N1" && line.trim()) parts.push(line.trim());
       continue;
     }
-    if (fields) add(fields, tag, parts.join(" "));
-    tag = match[1].toUpperCase();
-    parts = [match[2]];
+    const [, indent, key, value] = match;
+    // A folded note can contain even TY or ER. Trust indented tags only at
+    // the record margin, and never deeper than the note's own opening tag.
+    if (fields && (tag === "N1" || tag === "RN") && indent &&
+        (indent !== recordIndent || !noteIndent.startsWith(indent))) {
+      warn("Some indented RIS tags were treated as note text. Review the notes and reference fields before sharing.");
+      continue;
+    }
+    finishField(index);
+    tag = key.toUpperCase();
+    if (tag === "N1" || tag === "RN") {
+      noteIndent = indent;
+      noteStart = index + line.length - value.length;
+    }
+    parts = [value];
     if (tag === "TY") {
       if (fields) {
         warn("Some RIS entries lacked an ER end tag.");
         yield fields;
       }
+      recordIndent = indent;
       fields = new Map();
     } else if (tag === "ER" && fields) {
       yield fields;
@@ -49,7 +81,7 @@ function* risEntries(text: string, warn: Warn): Generator<Fields | null> {
     }
   }
   if (fields) {
-    add(fields, tag, parts.join(" "));
+    finishField(text.length);
     warn("Some RIS entries lacked an ER end tag.");
     yield fields;
   }
@@ -184,7 +216,9 @@ function* bibEntries(text: string, warn: Warn): Generator<Fields | null> {
         space();
       }
       if (!valid) break;
-      add(fields, field[1].toLowerCase(), parts.join(""));
+      const name = field[1].toLowerCase();
+      if (name === "note") addNote(fields, latex(parts.join("")));
+      else add(fields, name, parts.join(""));
     }
     if (valid && text[pos] === end) {
       pos++;
@@ -262,13 +296,27 @@ function toRecord(fields: Fields, format: ReferenceRecord["format"], warn: Warn)
     (/^pmid:/i.test(accession) || /^(pubmed|medline)\b/i.test(first("DB")) ? accession : "");
   const pubmed = urls.find((url) => /^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\//i.test(url));
   const pmid = normalizePmid(pmidText) ?? normalizePmid(pubmed?.split("/")[3]?.split(/[?#]/)[0]);
+  const notes = fields.get("note") ?? [];
+  const citationPrefix = /^(?:cited by|times cited)\s*:\s*(\d+)(?:\s|;|$)/i;
   const count = first("citations", "citedby", "citedbycount", "timescited", "times-cited", "TC") ||
-    /^(?:cited by|times cited)\s*:\s*(\d+)(?:\s|;|$)/i.exec(first("note", "N1"))?.[1] || "";
+    notes.find(note => citationPrefix.test(note))?.match(citationPrefix)?.[1] || "";
   const citations = /^\d{1,10}$/.test(count) && Number(count) <= 2147483647 ? Number(count) : null;
   if ((yearText && !year) || (doiText && !doi) || (pmidText && !pmid) || (count && citations === null)) {
     warn("Invalid years, identifiers or citation counts were left blank.");
   }
   const record: ReferenceRecord = { format, title, authors, year, journal, doi, pmid, abstract, keywords, type, citations };
+  for (const note of notes) {
+    const pureCount = /^(?:cited by|times cited)\s*:\s*(\d+)\s*;?$/i.exec(note);
+    if (pureCount && Number(pureCount[1]) === citations) continue;
+    if (note.length > MAX_IMPORTED_NOTE || (record.notes?.length ?? 0) >= MAX_IMPORTED_NOTES) {
+      warn("Some notes were omitted. Keep the original file for notes longer than 100,000 characters or beyond 500 notes per record.");
+      continue;
+    }
+    (record.notes ??= []).push(note);
+  }
+  if (fields.has("annote") || fields.has("annotation") || fields.has("notes") || fields.has("RN")) {
+    warn("Some annotation fields were omitted. Export notes as RIS N1 or BibTeX note fields to keep them in the project.");
+  }
   if (literalAuthors.length) record.literalAuthors = literalAuthors;
   if (indexedKeywords.length) record.indexedKeywords = indexedKeywords;
   return record;

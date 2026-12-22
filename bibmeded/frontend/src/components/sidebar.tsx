@@ -56,6 +56,28 @@ export function Sidebar() {
   const isHome = pathname === "/";
   const importing = pathname === "/import";
 
+  if (importing) return (
+    <header className="review-masthead border-b border-divider bg-surface-raised">
+      <nav aria-label="Browser workspace" className="mx-auto flex min-h-14 w-full max-w-7xl items-center gap-3 px-4 sm:min-h-16 sm:gap-6 md:px-8">
+        <span className="mr-auto flex items-center gap-1 font-display text-[1.45rem] font-semibold tracking-tight sm:gap-2 sm:text-2xl md:mr-0">
+          <svg width="32" height="32" viewBox="0 0 40 40" className="text-primary" aria-hidden="true">
+            <path fill="currentColor" d="M2 9Q11 8 18 14V35Q10 30 2 31ZM38 9Q29 8 21 14V35Q29 30 38 31Z" />
+            <path fill="currentColor" opacity=".72" d="M20 11Q12 10 10 1Q18 2 20 11M21 11Q22 2 31 1Q29 10 21 11" />
+            <path stroke="var(--color-surface-raised)" fill="none" strokeWidth="1.5" d="M7 16Q12 16 15 19M7 22Q12 22 15 25M25 19Q28 16 33 16M25 25Q28 22 33 22" />
+          </svg>
+          BibMedEd
+        </span>
+        <span className="hidden border-l border-outline pl-5 text-on-surface-muted md:block">Review workspace</span>
+        <a className="ml-auto hidden min-h-11 items-center gap-1 text-sm font-semibold text-primary min-[390px]:inline-flex"
+          href={DOCS_URL} target="_blank" rel="noopener noreferrer">Docs<Icon name="external" size={15} /></a>
+        <Link href="/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold">
+          Projects <Icon name="external" size={15} />
+        </Link>
+        <ThemeToggle className="min-h-11 min-w-11" />
+      </nav>
+    </header>
+  );
+
   return (
     <>
       <button

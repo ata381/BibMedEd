@@ -1,8 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { readFiles } from "../src/app/import/files";
-import { MAX_PROJECT_BYTES, projectBlob, readProject } from "../src/lib/project-file";
-import { emptyProject, MAX_INPUT_BYTES, type ReviewProject } from "../src/lib/project-types";
-import { resolveProject } from "../src/lib/review-project";
+import { MAX_PROJECT_BYTES, projectBlob, readProject, recordAbstract } from "../src/lib/project-file";
+import {
+  emptyProject, findingsFit, MAX_FINDING, MAX_FINDINGS, MAX_INPUT_BYTES, MAX_LOCATION,
+  MAX_STUDY_FIELD, MAX_SUPPORT_LENGTH, MAX_THEME, PROJECT_VERSION, type EvidenceSpan, type ReviewProject,
+} from "../src/lib/project-types";
+import { decideReview, resolveProject } from "../src/lib/review-project";
+import { referencesCsv } from "../src/lib/local-analysis";
+import { referencesBibtex, referencesRis } from "../src/lib/reference-export";
 import v1 from "./fixtures/project-v1.json";
 
 async function collection(): Promise<ReviewProject> {
@@ -21,7 +26,7 @@ function file(data: unknown) {
 
 test("a Sprint 1 review keeps its decisions when new database exports are appended and reopened", async () => {
   const project = await readProject(file(v1));
-  expect(project).toEqual({ ...v1, version: 2 });
+  expect(project).toEqual({ ...v1, version: PROJECT_VERSION, findings: [], studies: [] });
   project.sources = await readFiles(project.sources, [
     new File(["PMID- 123\nTI  - Clinical feedback\nCN  - Training Group\nAID - 10.1000/a [doi]\n"], "study.nbib"),
     new File(["Title,Cited by,DOI\nSimulation,0,10.1000/c\n"], "study.csv"),
@@ -43,7 +48,8 @@ test("a Sprint 1 review keeps its decisions when new database exports are append
 
 test("a v2 project retains order, original metadata, empty sources and stable exclusions", async () => {
   const project = await collection();
-  const restored = await readProject(new File([projectBlob(project)], "review.bibmeded"));
+  const legacy = { ...project, version: 2, findings: undefined, studies: undefined };
+  const restored = await readProject(file(legacy));
   expect(restored).toEqual(project);
   expect(restored.sources[0].records[0].citations).toBe(0);
   expect(restored.sources[1].records[0].citations).toBeNull();
@@ -57,10 +63,23 @@ test("a v2 project retains order, original metadata, empty sources and stable ex
   expect(restored.sources[0].records[0].pmid).toBeNull();
 });
 
+test("malformed DOI surrogates cannot be opened or saved, including legacy imports", async () => {
+  const project = await collection();
+  const row = project.sources[0].records[0];
+  row.doi = "10.1000/🩺";
+  expect(await readProject(new File([projectBlob(project)], "unicode.bibmeded"))).toEqual(project);
+  for (const suffix of ["\uD800", "a\uDFFFb"]) {
+    row.doi = "10.1000/" + suffix;
+    await expect(readProject(file({ ...project, version: 2, findings: undefined, studies: undefined }))).rejects.toThrow("Invalid project");
+    await expect(readProject(file(project))).rejects.toThrow("Invalid project");
+    expect(() => projectBlob(project)).toThrow("Invalid project");
+  }
+});
+
 test("rejects malformed, oversized and incompatible projects without quoting private input", async () => {
   const project = await collection();
   const privateValue = "private-note-0001";
-  for (const data of [null, {}, 3, { ...project, version: 3 }, { ...project, version: "2" }, { ...project, matchPolicy: "future" },
+  for (const data of [null, {}, 3, { ...project, version: PROJECT_VERSION + 1 }, { ...project, version: "2" }, { ...project, matchPolicy: "future" },
     { ...project, unknown: privateValue }, { ...project, exclusions: [{ groupId: "1.1", reason: 7 }] },
     { ...project, exclusions: [...project.exclusions, ...project.exclusions] },
     { ...project, exclusions: [{ groupId: "7.9" }] },
@@ -81,7 +100,172 @@ test("rejects malformed, oversized and incompatible projects without quoting pri
   }
   await expect(readProject(new File([privateValue], "bad"))).rejects.toThrow("Invalid project");
   await expect(readProject(new File([new Uint8Array([0xff])], "bad"))).rejects.toThrow("Invalid project");
-  await expect(readProject({ size: MAX_PROJECT_BYTES + 1 } as File)).rejects.toThrow(/88 MiB/);
+  await expect(readProject({ size: MAX_PROJECT_BYTES + 1 } as File)).rejects.toThrow(/106 MiB/);
+});
+
+test("v3 keeps imported notes and manual research but cannot contain approved suggestions", async () => {
+  const project = await collection();
+  const row = project.sources[0].records[0];
+  row.abstract = "Survey of residents";
+  row.notes = ["Private"];
+  const finding = { id: "a1", recordId: "1.1", text: "Recruitment" };
+  const study = { recordId: "1.1", methods: "Survey" };
+  const legacy = { ...project, version: 3, findings: [finding], studies: [study] };
+  expect(await readProject(file(legacy))).toEqual({ ...legacy, version: PROJECT_VERSION });
+  const span = { start: 0, end: 6, origin: "browser" };
+  for (const bad of [
+    { findings: [{ ...finding, support: span }] }, { studies: [{ ...study, support: { methods: span } }] },
+    { findings: null }, { studies: undefined },
+  ]) await expect(readProject(file({ ...legacy, ...bad }))).rejects.toThrow("Invalid project");
+});
+
+test("approved values keep their exact abstract spans after changing the preferred copy and reopening", async () => {
+  const project = await collection();
+  const abstract = "🩺 24 residents took a skills test.";
+  project.sources[0].records[0].abstract = abstract;
+  const span: EvidenceSpan = { start: 3, end: 15, origin: "browser" };
+  project.studies = [{
+    recordId: "1.1", population: "24 residents", methods: "Skills assessment", outcome: "Manual entry",
+    support: { population: span, methods: { start: 23, end: 34, origin: "server", edited: true } },
+  }];
+  project.findings = [{
+    id: "a1", recordId: "1.1", text: "Residents took a test",
+    support: { start: 0, end: abstract.length, origin: "browser", edited: true },
+  }];
+  const preferred = decideReview(project, { type: "prefer", groupId: "1.1", preferredId: "2.1" });
+  const reopened = await readProject(new File([projectBlob(preferred)], "approved.bibmeded"));
+  expect(reopened).toEqual(preferred);
+  const [{ recordId, support }] = reopened.studies;
+  const source = recordAbstract(reopened, recordId);
+  expect(source.slice(support!.population!.start, support!.population!.end)).toBe("24 residents");
+  expect(source.slice(support!.methods!.start, support!.methods!.end)).toBe("skills test");
+  expect(resolveProject(reopened).groups[0].record.abstract).toBeNull();
+  const split = decideReview(reopened, { type: "assign", recordId: "2.1", targetGroupId: "2.1" });
+  expect(await readProject(new File([projectBlob(split)], "split.bibmeded"))).toEqual(split);
+});
+
+test("linked direct quotes must occur verbatim inside their exact passage, even after edits", async () => {
+  const project = await collection();
+  const passage = "Self-reported confidence rose.";
+  const other = "Clinical performance improved.";
+  const source = project.sources[0];
+  source.records[0].abstract = passage + " " + other;
+  source.size += source.records[0].abstract.length;
+  const support: EvidenceSpan = { start: 0, end: passage.length, origin: "server", edited: true };
+  project.findings = [
+    { id: "linked", recordId: "1.1", text: "confidence rose", quote: true, support },
+    { id: "manual", recordId: "1.1", text: "From the full paper", quote: true, location: "p. 7" },
+  ];
+  expect(await readProject(new File([projectBlob(project)], "quotes.bibmeded"))).toEqual(project);
+  for (const text of [other, "Confidence rose", "confidence increased"]) {
+    project.findings[0].text = text;
+    await expect(readProject(file(project))).rejects.toThrow("Invalid project");
+    expect(() => projectBlob(project)).toThrow("Invalid project");
+  }
+});
+
+test("only well-formed spans over the cited copy can support a present field", async () => {
+  const project = await collection();
+  const abstract = "🩺 " + "x".repeat(MAX_SUPPORT_LENGTH + 1);
+  project.sources[0].records[0].abstract = abstract;
+  project.sources[0].size += abstract.length;
+  const span: EvidenceSpan = { start: 3, end: 3 + MAX_SUPPORT_LENGTH, origin: "server" };
+  const finding = { id: "a1", recordId: "1.1", text: "Finding", support: span };
+  const study = { recordId: "1.1", methods: "Survey" };
+  const demo = { ...finding, support: { ...span, origin: "example" } };
+  await expect(readProject(file({ ...project, example: true, findings: [demo] }))).resolves.toMatchObject({ findings: [demo] });
+  await expect(readProject(file({ ...project, findings: [finding] }))).resolves.toMatchObject({ findings: [finding] });
+  for (const support of [
+    null, [], {}, { ...span, start: -1 }, { ...span, start: 3.5 }, { ...span, end: 3 }, { ...span, end: 2 },
+    { ...span, end: abstract.length + 1 }, { ...span, end: abstract.length }, { ...span, start: 2, end: 3 },
+    { ...span, start: 1, end: 3 }, { ...span, origin: "example" }, { ...span, origin: "other" },
+    { ...span, edited: false }, { ...span, edited: "true" }, { ...span, pending: true },
+  ]) {
+    await expect(readProject(file({ ...project, findings: [{ ...finding, support }] }))).rejects.toThrow("Invalid project");
+    await expect(readProject(file({ ...project, studies: [{ ...study, support: { methods: support } }] }))).rejects.toThrow("Invalid project");
+  }
+  for (const support of [null, [], {}, { population: span }, { findings: span }, { methods: span, extra: span }]) {
+    await expect(readProject(file({ ...project, studies: [{ ...study, support }] }))).rejects.toThrow("Invalid project");
+  }
+  expect(() => projectBlob({ ...project, findings: [{ ...finding, recordId: "2.1" }] })).toThrow("Invalid project");
+});
+
+test("imported notes, findings and study details follow their exact source through duplicate review", async () => {
+  const sources = await readFiles([], [
+    new File(["TY  - JOUR\nTI  - Study\nDO  - 10.1000/a\nN1  - Private summary\nER  -"], "study.ris"),
+    new File(["@misc{p,title={Copy},doi={10.1000/a},note={Private observation}}"], "study.bib"),
+  ]);
+  const original: ReviewProject = {
+    ...emptyProject(), sources,
+    findings: [
+      { id: "a1", recordId: "2.1", text: "Early effect", location: "p. 14", theme: "Learning", quote: true },
+      { id: "a2", recordId: "2.1", text: "Compare with delayed feedback" },
+    ],
+    studies: [{ recordId: "2.1", methods: "Survey", population: "Students", outcome: "Confidence" }],
+  };
+  const preferred = decideReview(original, { type: "prefer", groupId: "1.1", preferredId: "2.1" });
+  const split = decideReview(preferred, { type: "assign", recordId: "2.1", targetGroupId: "2.1" });
+  const restored = await readProject(new File([projectBlob(split)], "review.bibmeded"));
+  expect(restored).toEqual(split);
+  expect(restored.findings).toEqual(original.findings);
+  expect(restored.studies).toEqual(original.studies);
+  const papers = resolveProject(restored).groups.map(g => g.record);
+  expect(papers.map(r => r.notes)).toEqual([["Private summary"], ["Private observation"]]);
+  for (const download of [referencesCsv, referencesRis, referencesBibtex]) {
+    expect(download(papers)).not.toContain("Private");
+  }
+  const joined = decideReview(restored, { type: "undo", recordId: "2.1" });
+  expect(resolveProject(joined).groups).toHaveLength(1);
+  expect(joined.studies).toEqual(original.studies);
+  expect(joined.findings).toEqual(original.findings);
+});
+
+test("invalid private data, dangling sources and duplicate IDs cannot enter a project", async () => {
+  const project = await collection();
+  const finding = { id: "f1", recordId: "1.1", text: "First result" };
+  const study = { recordId: "1.1", outcome: "Delayed recall" };
+  for (const patch of [
+    { id: "" }, { id: "a".repeat(65) }, { id: "?" }, { recordId: "1.2" }, { recordId: "9.1" },
+    { text: "\0" }, { text: " " }, { text: "x".repeat(MAX_FINDING + 1) }, { theme: "x".repeat(MAX_THEME + 1) },
+    { location: "x".repeat(MAX_LOCATION + 1) }, { quote: false }, { quote: "true" }, { alien: 0 },
+  ]) await expect(readProject(file({ ...project, findings: [{ ...finding, ...patch }] }))).rejects.toThrow("Invalid project");
+  for (const studies of [
+    null, [null], [study, study], [{ recordId: "1.1" }], [{ ...study, recordId: "4.1" }], [{ ...study, methods: 3 }],
+    [{ ...study, unknown: "bad" }], [{ ...study, population: " " }], [{ ...study, outcome: "x".repeat(MAX_STUDY_FIELD + 1) }],
+  ]) await expect(readProject(file({ ...project, studies }))).rejects.toThrow("Invalid project");
+  for (const findings of [null, undefined, [finding, finding], [null]]) {
+    await expect(readProject(file({ ...project, findings }))).rejects.toThrow("Invalid project");
+  }
+  for (const notes of ["bad", [null], ["\0"], [" "], ["a".repeat(100_001)], Array(501).fill("a")]) {
+    const bad = structuredClone(project);
+    Object.assign(bad.sources[0].records[0], { notes });
+    await expect(readProject(file(bad))).rejects.toThrow("Invalid project");
+  }
+  for (const version of [1, 2]) {
+    await expect(readProject(file({ ...project, version, findings: [finding] }))).rejects.toThrow("Invalid project");
+    const bad = structuredClone(project);
+    bad.sources[0].records[0].notes = ["test"];
+    await expect(readProject(file({ ...bad, version, findings: undefined, studies: undefined }))).rejects.toThrow("Invalid project");
+  }
+});
+
+test("findings and study details share one bounded allowance including source locations and themes", async () => {
+  const project = await collection();
+  const item = { id: "a", recordId: "1.1", text: "x" };
+  expect(findingsFit(Array(MAX_FINDINGS + 1).fill(item))).toBe(false);
+  project.findings = Array.from({ length: 500 }, (_, i) =>
+    ({ ...item, id: String(i), text: "x".repeat(MAX_FINDING) }));
+  expect(findingsFit(project.findings)).toBe(true);
+  project.findings[0].text = project.findings[0].text.slice(3);
+  project.findings[0].location = "1";
+  project.findings[0].theme = "A";
+  project.studies.push({ recordId: "1.1", methods: "x" });
+  expect(findingsFit(project.findings, project.studies)).toBe(true);
+  expect(projectBlob(project).size).toBeLessThan(MAX_PROJECT_BYTES);
+  project.studies[0].population = "x";
+  expect(findingsFit(project.findings, project.studies)).toBe(false);
+  expect(() => projectBlob(project)).toThrow("Invalid project");
+  await expect(readProject(file(project))).rejects.toThrow("Invalid project");
 });
 
 test("unknown source formats and invalid group-author positions cannot enter a review", async () => {

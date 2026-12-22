@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { deduplicateReferences, parseReferences } from "../src/lib/references";
+import { analyzeReferences, referencesCsv, referencesReport } from "../src/lib/local-analysis";
+import { referencesBibtex, referencesRis } from "../src/lib/reference-export";
+import { deduplicateReferences, normalizeDoi, parseReferences } from "../src/lib/references";
 
 test("RIS reads repeated tags, folded lines, dates and explicit database identifiers", () => {
   const ris = [
@@ -20,6 +22,84 @@ test("RIS reads repeated tags, folded lines, dates and explicit database identif
   });
   expect(result.records[1]).toMatchObject({ pmid: null, citations: null, year: null });
   expect(result.records[2]).toMatchObject({ pmid: "7654", citations: 42 });
+});
+
+test("RIS and BibTeX retain multiple private notes without confusing ordinary notes with citation counts", () => {
+  const ris = parseReferences([
+    "TY  - JOUR", "TI  - Learning", "N1  - First note", "      line two", "", "Next paragraph",
+    "N1  - Cited by: 42", "N1  - Recheck p. 6.", "ER  -",
+  ].join("\r\n"), "ris");
+  expect(ris.records[0]).toMatchObject({ notes: ["First note\nline two\n\nNext paragraph", "Recheck p. 6."], citations: 42 });
+  const bib = parseReferences([
+    "@misc{a,title={Learning},note={Times cited: 0},note={A \\& B},note=\"One\" # \" more\"}",
+    "@misc{b,title={Example},note={Cited by: 5; see p. 14}}",
+    "@misc{c,title={Third},note={Times cited: 1}}",
+  ].join("\n"), "bibtex");
+  expect(bib.records[0]).toMatchObject({ notes: ["A & B", "One more"], citations: 0 });
+  expect(bib.records[1]).toMatchObject({ notes: ["Cited by: 5; see p. 14"], citations: 5 });
+  expect(bib.records[2].notes).toBeUndefined();
+  expect(bib.warnings).toEqual([]);
+});
+
+test("folded RIS notes stay out of public fields, analysis and bibliography exports", () => {
+  const folded = [
+    "AB  - Private eligibility concerns", "", "AU  - Private reviewer", "KW  - Private judgment",
+    "DO  - 10.1234/private", "ER  -", "TY  - JOUR", "TI  - Private title", "N1  - Private comment",
+  ];
+  for (const margin of ["", "    ", "\t"]) {
+    const text = [
+      "TY  - JOUR", "TI  - Study", "N1  - Notes\u2028Private", ...folded.map(line => "      " + line),
+      "AB  - Public abstract", "AU  - Public author", "KW  - Public keyword", "ER  -",
+      "TY  - JOUR", "TI  - Missing abstract", "N1  - Another note", "", "      AB  - Private details", "ER  -",
+    ].map(line => margin + line).join("\r\n");
+    const { records, warnings, skipped } = parseReferences(text, "ris");
+    expect(skipped).toBe(0);
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({
+      title: "Study", abstract: "Public abstract", authors: ["Public author"], keywords: ["Public keyword"],
+      doi: null, notes: [["Notes\u2028Private", ...folded].join("\n")],
+    });
+    expect(records[1]).toMatchObject({ abstract: null, notes: ["Another note\n\nAB  - Private details"] });
+    expect(warnings).toEqual([expect.stringMatching(/indented RIS tags.*review/i)]);
+    const report = referencesReport(records, { imported: 2, skipped, duplicates: 0, excluded: 0, sources: ["RIS"] });
+    for (const output of [referencesRis(records), referencesBibtex(records), referencesCsv(records), report,
+      JSON.stringify(analyzeReferences(records)), ...warnings]) {
+      expect(output).not.toMatch(/private/i);
+    }
+  }
+});
+
+test("inconsistent RIS margins cannot promote note continuations to public fields", () => {
+  const { records, warnings } = parseReferences([
+    "TY  - JOUR", "TI  - One", "  N1  - Local", "  AB  - Private text", "AB  - Actual abstract", "ER  -",
+    "  TY  - JOUR", "  TI  - Two", "N1  - Local", "  AB  - Private text", "ER  -",
+    "\tTY  - JOUR", "\tTI  - Three", "\tN1  - Local", "  AB  - Private text", "\tER  -",
+    "TY  - JOUR", "TI  - Four", "RN  - Omitted", "      AB  - Private text", "ER  -",
+  ].join("\n"), "ris");
+  expect(records.map(r => r.abstract)).toEqual(["Actual abstract", null, null, null]);
+  for (const record of records.slice(0, 3)) expect(record.notes).toEqual(["Local\nAB  - Private text"]);
+  expect(warnings.join(" ")).toMatch(/indented RIS tags/i);
+  expect(warnings.join(" ")).not.toContain("Private text");
+});
+
+test("DOIs reject unpaired Unicode surrogates while retaining valid pairs", () => {
+  for (const half of ["\uD800", "\uDFFF"]) {
+    const doi = "10.1234/example" + half;
+    expect(normalizeDoi(doi)).toBeNull();
+    const { records, warnings } = parseReferences(["TY  - JOUR", "TI  - Study", "DO  - " + doi, "ER  -"].join("\n"), "ris");
+    expect(records[0].doi).toBeNull();
+    expect(warnings.join(" ")).toMatch(/invalid.*identifiers/i);
+  }
+  expect(normalizeDoi("https://doi.org/10.1234/𠀀")).toBe("10.1234/𠀀");
+});
+
+test("omitted notes have an actionable warning without exposing their text", () => {
+  const input = "@misc{a,title={Study},annote={Private annotation},note={" + "x".repeat(100001) + "},note={Kept}}";
+  const result = parseReferences(input, "bibtex");
+  expect(result.records[0].notes).toEqual(["Kept"]);
+  expect(result.warnings.join(" ")).toMatch(/100,000/);
+  expect(result.warnings.join(" ")).toContain("RIS N1 or BibTeX note");
+  expect(result.warnings.join(" ")).not.toContain("Private");
 });
 
 test("BibTeX preserves nested names, quoted commas, accents and adjacent entries", () => {

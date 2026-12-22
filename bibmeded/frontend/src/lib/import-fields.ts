@@ -10,5 +10,5 @@ export function add(fields: Fields, key: string, value: string) {
 
 export function normalizeDoi(value?: string | null) {
   const doi = value?.trim().toLowerCase().replace(/^doi:\s*/, "").replace(/^https?:\/\/(?:dx\.)?doi\.org\//, "");
-  return doi && doi.length <= 255 && /^10\.\d{4,9}\/\S+$/.test(doi) ? doi : null;
+  return doi && doi.length <= 255 && /^10\.\d{4,9}\/[^\s\uD800-\uDFFF]+$/u.test(doi) ? doi : null;
 }

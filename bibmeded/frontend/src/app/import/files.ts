@@ -31,11 +31,13 @@ export async function readFiles(previous: ProjectSource[], files: File[]) {
   return batch;
 }
 
-export function exampleFiles() {
+// Parse the bundled text synchronously so a file opened immediately after
+// choosing the example cannot race a series of asynchronous File reads.
+export function exampleSources(): ProjectSource[] {
   const pubmed = [
     "PMID- 9999999999", "TI  - Feedback in clinical skills training", "FAU - Lee, May",
     "DP  - 2023", "JT  - Education Quarterly", "PT  - Journal Article", "OT  - Feedback", "OT  - Simulation",
-    "AB  - Medical students rated their confidence immediately after a simulation with instructor feedback.",
+    "AB  - Medical students rated their confidence immediately after a simulation with instructor feedback. Of 40 students, 32 reported greater confidence. Clinical performance was not assessed.",
     "MH  - *Education, Medical/methods", "AID - 10.1000/example-review [doi]",
   ].join("\n");
   const scopus = [
@@ -48,5 +50,13 @@ export function exampleFiles() {
     "DE Case studies; Feedback", "ID Education, Medical", "DT Article", "TC 3",
     "AB Tutors described the feedback they provided to medical students during case discussions.", "ER", "EF",
   ].join("\n");
-  return [new File([pubmed], "example.nbib"), new File([scopus], "example.csv"), new File([wos], "example.txt")];
+  const examples = [
+    { name: "example.nbib", format: "pubmed", text: pubmed },
+    { name: "example.csv", format: "scopus", text: scopus },
+    { name: "example.txt", format: "wos", text: wos },
+  ] as const;
+  return examples.map(({ name, format, text }, index) => ({
+    id: index + 1, batchId: 1, name, format, size: new TextEncoder().encode(text).length,
+    ...parseReferences(text, format),
+  }));
 }

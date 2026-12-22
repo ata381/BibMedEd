@@ -224,6 +224,73 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+body:has(.review-masthead) {
+  /* next/font declares the local font variables here, below :root. */
+  --font-display: var(--font-crimson), Georgia, serif;
+  --font-sans: var(--font-atkinson), system-ui, sans-serif;
+  flex-direction: column;
+  background: color-mix(in srgb, var(--color-surface-raised) 57%, var(--color-surface));
+}
+
+.review-masthead + div {
+  margin-left: 0;
+}
+
+.review-masthead + div main {
+  padding: clamp(1.25rem, 3vw, 2rem) clamp(1rem, 3vw, 2rem);
+}
+
+.review-masthead + div main :is(button, summary) {
+  cursor: pointer;
+  min-height: 2.75rem;
+}
+
+.review-masthead + div main button:disabled {
+  cursor: not-allowed;
+}
+
+@media (width < 40rem) {
+  .review-actions > button {
+    padding-inline: .5rem;
+  }
+  .review-actions > button svg {
+    display: none;
+  }
+}
+@media (width < 23rem) {
+  .review-actions > button {
+    padding-inline: .375rem;
+    font-size: .75rem;
+  }
+}
+@media (width < 64rem) {
+  .evidence-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .evidence-table, .evidence-table tbody, .evidence-table tr,
+  .evidence-table td, .evidence-table tbody th {
+    display: block;
+    width: 100%;
+  }
+  .evidence-table tbody th {
+    background: var(--color-surface-sunken);
+  }
+  .evidence-table td {
+    display: grid;
+    grid-template-columns: minmax(5rem, 26%) minmax(0, 1fr);
+    gap: .25rem .75rem;
+    padding-block: .6rem;
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .evidence-table td > :not(:first-child) {
+    grid-column: 2;
+  }
+}
+
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
   font-weight: 600;
