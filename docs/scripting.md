@@ -1,6 +1,6 @@
 # Scripting BibMedEd
 
-The self-hosted BibMedEd API supports saved projects, searches, screening and analysis. The [browser-only file analysis](index.md#import-references) runs locally and requires no API.
+The self-hosted BibMedEd API supports saved projects, searches, screening and analysis. The [browser-only file analysis](guide.md#import-references) runs locally and requires no API.
 This page is for researchers who want to drive the tool from a Jupyter notebook, batch over
 many topic queries, or pull deduplicated data into a pandas / polars pipeline.
 

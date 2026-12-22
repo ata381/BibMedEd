@@ -6,6 +6,9 @@ repo_name: ata381/BibMedEd
 
 theme:
   name: material
+  logo: assets/bibmeded.svg
+  favicon: assets/bibmeded.svg
+  font: false
   palette:
     primary: custom
     accent: custom
@@ -25,16 +28,21 @@ extra_javascript:
 
 nav:
   - Home: index.md
+  - Review guide: guide.md
+  - Hosting:
+    - Hosting options: hosting.md
+    - Self-hosting guide: deploy.md
   - PRISMA demo: sample-review.md
-  - Why BibMedEd?: why-bibmeded.md
-  - What's New: whats-new.md
-  - Case Study: case-study.md
-  - Self-Hosting: deploy.md
-  - Troubleshooting & FAQ: troubleshooting.md
-  - Scripting & API: scripting.md
-  - Writing Adapters: adapters.md
-  - Community: community.md
-  - Contribute: https://github.com/ata381/BibMedEd/blob/master/CONTRIBUTING.md
+  - Help: troubleshooting.md
+  - Resources:
+    - Why BibMedEd?: why-bibmeded.md
+    - What's new: whats-new.md
+    - Case study: case-study.md
+  - Developers:
+    - Scripting & API: scripting.md
+    - Writing adapters: adapters.md
+    - Community: community.md
+    - Contribute: https://github.com/ata381/BibMedEd/blob/master/CONTRIBUTING.md
 
 exclude_docs: |
   superpowers/

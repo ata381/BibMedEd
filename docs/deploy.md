@@ -35,7 +35,7 @@ For local use, check the host's network exposure before importing real material.
 
 ## Private team hosting
 
-The operator is responsible for access, updates, backups and recovery. No managed BibMedEd subscription is currently available.
+The operator is responsible for access, updates, backups and recovery. For help running a private instance, see [managed hosting and urgent deployment enquiries](hosting.md). Joining the waitlist does not provision a server.
 
 - Use a separate deployment, database, broker, secrets and backups for each trusted team. Replace the development credentials. Keep PostgreSQL, Redis and the worker private.
 - Put the application behind an authenticated HTTPS gateway or a controlled private network. Protect the frontend **and** every API route, including downloads, API documentation and WebSockets. Prevent direct access that could bypass the gateway. Everyone admitted to one writable installation can access all its projects.

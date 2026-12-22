@@ -348,7 +348,7 @@ A common pattern:
 - In **Methods**, report the databases, the exact queries and search dates, and the deduplication rule (exact match on DOI and PMID). Copy these from the log rather than retyping them.
 - Attach the **full log as a supplementary file** and refer to it from Methods.
 - Use the **PRISMA SVG** as your flow diagram figure.
-- Cite BibMedEd itself. The [case study](case-study.md#7-write-up) has an example sentence, and the citation is on the [home page](index.md#cite).
+- Cite BibMedEd itself. The [case study](case-study.md#7-write-up) has an example sentence, and the citation is on the [review guide](guide.md#cite).
 
 ## Read-only mode
 
