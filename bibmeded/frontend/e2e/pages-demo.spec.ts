@@ -112,6 +112,10 @@ test("the Pages import analyzes and downloads local references without a backend
   });
 
   await page.goto("import/");
+  const report = page.getByRole("link", { name: "PRISMA demo" });
+  await expect(report).toHaveAttribute("target", "_blank");
+  await expect(report).toHaveAttribute("href", /\/projects\/1\/results\/?$/);
+  await expect(page.getByRole("heading", { name: "Sample evidence matrix" })).toBeVisible();
   const [picker] = await Promise.all([
     page.waitForEvent("filechooser"),
     page.getByRole("button", { name: "Choose files" }).click(),

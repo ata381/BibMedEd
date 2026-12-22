@@ -27,7 +27,7 @@ export function StatusBar() {
         <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-accent" />
         Status: Ready
       </span>
-      <span className="ml-auto inline-flex items-center gap-4">
+      <span className="ml-auto inline-flex flex-wrap items-center gap-x-4 gap-y-1">
         <a href={DOCS_URL} target="_blank" rel="noopener noreferrer" className={LINK_CLASSES}>
           Docs
         </a>

@@ -51,6 +51,11 @@ export function EvidenceMatrix({ rows, matches, edit, example, blocked, toolbar 
         </div>
       </div>
       {message && <p role="status" className="mb-3 text-sm text-primary">{message}</p>}
+      {rows.some(row => row.findings.length && !row.studies.length) && (
+        <p className="mb-3 text-sm text-on-surface-muted">
+          A dash means nothing is recorded yet. Choose <strong>Edit study</strong> under the paper title to add methods, population and outcomes.
+        </p>
+      )}
       {rows.length > 0 && <table className="evidence-table w-full table-fixed text-left text-sm [overflow-wrap:anywhere]" aria-label="Evidence matrix">
         <thead className="bg-surface-sunken text-on-surface-muted">
           <tr>{["Paper", "Methods", "Population", "Outcome", "Findings"].map((label, i) =>
@@ -110,7 +115,7 @@ export function EvidenceMatrix({ rows, matches, edit, example, blocked, toolbar 
                     </div>
                   )) : <span className="text-on-surface-subtle">—<span className="sr-only"> Not recorded</span></span>}
                 </td>)}
-                <td className="p-3">
+                <td className="p-3" tabIndex={-1} data-has-finding={row.findings.length || undefined}>
                   <span className="block font-semibold lg:hidden">{planned ? "Notes" : "Findings"}</span>
                   {planned && <p className="mb-2 text-sm text-on-surface-muted">Protocol only. No results reported.</p>}
                   {studies.map(s => s.conclusion && (

@@ -31,18 +31,38 @@ export async function readFiles(previous: ProjectSource[], files: File[]) {
   return batch;
 }
 
+export const sampleStudies = [
+  {
+    author: "Lee", year: 2023, title: "Feedback in clinical skills training",
+    participants: "Medical students", outcome: "Confidence", timing: "Immediately after feedback",
+    finding: "32 of 40 felt more confident.",
+    before: "Medical students rated their confidence immediately after a simulation with instructor feedback.",
+    passage: "Of 40 students, 32 reported greater confidence.",
+    after: "Clinical performance was not assessed.",
+  },
+  {
+    author: "Patel and Lee", year: 2024, title: "Peer learning in simulation",
+    participants: "Residents", outcome: "Clinical skills", timing: "Four weeks later",
+    finding: "Both groups had similar scores.",
+    before: "Residents completed a skills assessment four weeks after peer practice in simulation. They rated confidence immediately after practice.",
+    passage: "Skills scores were similar between groups.",
+    after: "The authors found no clear advantage of peer practice for skills.",
+  },
+] as const;
+
 // Parse the bundled text synchronously so a file opened immediately after
 // choosing the example cannot race a series of asynchronous File reads.
 export function exampleSources(): ProjectSource[] {
+  const [feedback, peers] = sampleStudies;
   const pubmed = [
-    "PMID- 9999999999", "TI  - Feedback in clinical skills training", "FAU - Lee, May",
+    "PMID- 9999999999", "TI  - " + feedback.title, "FAU - Lee, May",
     "DP  - 2023", "JT  - Education Quarterly", "PT  - Journal Article", "OT  - Feedback", "OT  - Simulation",
-    "AB  - Medical students rated their confidence immediately after a simulation with instructor feedback. Of 40 students, 32 reported greater confidence. Clinical performance was not assessed.",
+    "AB  - " + [feedback.before, feedback.passage, feedback.after].join(" "),
     "MH  - *Education, Medical/methods", "AID - 10.1000/example-review [doi]",
   ].join("\n");
   const scopus = [
     "Title,Authors,Year,Source title,Author Keywords,Abstract,DOI,Document Type",
-    '"Peer learning in simulation","Patel, Dev; Lee, May",2024,Education Quarterly,Simulation,Residents completed a skills assessment four weeks after peer practice in simulation. They rated confidence immediately after practice. Skills scores were similar between groups. The authors found no clear advantage of peer practice for skills.,,Article',
+    `"${peers.title}","Patel, Dev; Lee, May",2024,Education Quarterly,Simulation,"${peers.before} ${peers.passage} ${peers.after}",,Article`,
     '"Clinical skills training and feedback","Lee, May",2023,Education Quarterly,Simulation; Feedback,Medical students rated their confidence right after instructor feedback.,10.1000/example-review,Article',
   ].join("\n");
   const wos = [

@@ -13,7 +13,7 @@ BibMedEd is an open-source tool for literature reviews and bibliometric analysis
 
 Two medical education studies might both use simulation. A student who feels more confident today and a resident who passes a skills test four weeks later are different observations. A shared keyword helps find the papers. Checking the participants, measures and timing helps decide whether the results can be compared.
 
-Try this in the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/). Choose **Try an example → Analyze in browser** and select **Simulation** under **Shared topics**.
+In the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/), choose **View passage** on each sample row. Compare who took part, what was measured and how long after practice the measurement happened. To see the shared keyword, choose **Try an example → Analyze in browser** and select **Simulation** under **Shared topics**.
 
 ## Choosing tools for a review
 

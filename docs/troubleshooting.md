@@ -1,8 +1,28 @@
 # Troubleshooting and FAQ
 
-This page collects the problems people run into most often, with the message you will see and what to do about it. It is written for researchers, not developers. You do not need to read any code.
+## Browser reviews
 
-Most fixes need a terminal open in the `bibmeded/` folder of your BibMedEd download, the folder that holds `docker-compose.yml`. Every `docker compose` command below is run from there.
+### Where is my work after I save a finding?
+
+**Save finding** updates the open tab. Choose **Download project** to keep an editable copy. Look in your downloads for the latest `.bibmeded` file, then choose **Open project** in the [workspace](https://ata381.github.io/BibMedEd/demo/import/). The project reopens in **Papers**. Choose **Evidence matrix** to compare findings again.
+
+An evidence CSV can be read in a spreadsheet, but it cannot restore the review. If the original tab is still open, download the project there. If you closed it without a download, BibMedEd has no server copy of those browser edits.
+
+### Why is my finding missing View passage?
+
+The practice draft and approved extractions can carry a link to the original abstract sentence. Manual notes stay attached to their paper. Use **Edit finding → Page or section** to record where you found the result. **Direct quote** marks exact wording without creating a passage link.
+
+### Why are there dashes in the matrix?
+
+Saving a finding fills the **Findings** column. Choose **Edit study** under the paper title to enter methods, population and outcomes. A dash means the field is empty. Check the paper before concluding that its authors omitted the information.
+
+### How do I leave the example?
+
+Scroll to the top and choose **Leave example**. If prompted, **Discard example** clears practice edits. Use **Choose files** for a new review or **Open project** to resume your own work. If you opened the read-only PRISMA demo, return to the [browser workspace](https://ata381.github.io/BibMedEd/demo/import/).
+
+## Self-hosted installations
+
+Run the Docker commands below in the `bibmeded/` folder containing `docker-compose.yml`.
 
 If your problem is not here, see [Where do I report a bug?](#where-do-i-report-a-bug) at the end.
 

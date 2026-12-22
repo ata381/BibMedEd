@@ -16,6 +16,7 @@ function useSessionState() {
   const [filters, setFilters] = useState(initialFilters);
   const [showFiles, setShowFiles] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [guiding, setGuiding] = useState(false);
 
   useEffect(() => {
     if (!dirty) return;
@@ -29,7 +30,7 @@ function useSessionState() {
 
   return {
     project, setProject, opened, setOpened, dirty, setDirty, status, setStatus,
-    matrix, setMatrix, filters, setFilters, showFiles, setShowFiles, analyzing, setAnalyzing,
+    matrix, setMatrix, filters, setFilters, showFiles, setShowFiles, analyzing, setAnalyzing, guiding, setGuiding,
   };
 }
 

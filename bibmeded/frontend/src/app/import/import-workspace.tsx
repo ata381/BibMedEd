@@ -11,6 +11,7 @@ import { projectBlob, readProject } from "@/lib/project-file";
 import { resolveProject } from "@/lib/review-project";
 import { acceptedFiles, exampleSources, readFiles } from "./files";
 import { downloadBlob } from "./download";
+import { ReviewStart } from "./review-start";
 import { ReferenceList } from "./reference-list";
 import { initialFilters, useReviewSession } from "./review-session";
 import { BrowserAnalysis } from "./browser-analysis";
@@ -18,11 +19,12 @@ import { DuplicateReview } from "./duplicate-review";
 import { ReferenceDownloads } from "./reference-downloads";
 
 const downloadStarted = "Download started · Check your downloads";
+const newImport = "Project not yet downloaded";
 
 export function ImportWorkspace() {
   const {
     project, setProject, opened, setOpened, dirty, setDirty, status, setStatus,
-    matrix, setMatrix, filters, setFilters, showFiles, setShowFiles, analyzing, setAnalyzing,
+    matrix, setMatrix, filters, setFilters, showFiles, setShowFiles, analyzing, setAnalyzing, guiding, setGuiding,
   } = useReviewSession();
   const [replacement, setReplacement] = useState<ReviewProject | null>(null);
   const [revision, setRevision] = useState(0);
@@ -62,10 +64,11 @@ export function ImportWorkspace() {
     setDirty(true);
     setProject(next);
     setError("");
-    setStatus(message ? message + " · Download to keep changes" : "Changes since last download");
+    setStatus(message || "Changes since last download");
   }
 
-  function replace(next: ReviewProject, message = "Project reopened") {
+  function replace(next: ReviewProject, message = "Project reopened", guide = false) {
+    setGuiding(guide);
     setProject(next);
     setOpened(!!next.sources.length);
     setDirty(false);
@@ -87,6 +90,9 @@ export function ImportWorkspace() {
     setError("");
     try {
       if (mode === "project") {
+        if (files.length === 1 && /\.csv$/i.test(files[0].name)) {
+          throw new Error("To resume a review, open the .bibmeded file from Download project. An evidence CSV is a spreadsheet. For a Scopus CSV, use " + (hasData ? "Add files." : "Choose files."));
+        }
         if (files.length !== 1 || !/\.bibmeded$/i.test(files[0].name)) {
           throw new Error("Open one .bibmeded project at a time, separately from reference files.");
         }
@@ -96,7 +102,10 @@ export function ImportWorkspace() {
         else replace(candidate);
         return;
       }
-      if (example) return;
+      if (example) {
+        setError("Choose Leave example before importing your own references.");
+        return;
+      }
       const next = await readFiles(sources, files);
       if (!top.current?.isConnected) return;
       if (!next.slice(sources.length).some(file => file.records.length)) {
@@ -104,7 +113,10 @@ export function ImportWorkspace() {
       }
       change({ ...project, sources: next });
       setShowFiles(next.some(s => s.skipped || s.warnings.length));
-      if (!hasData) setStatus("Project not yet downloaded");
+      if (!hasData) {
+        setStatus(newImport);
+        setGuiding(true);
+      }
       setAnalyzing(false);
       returnToTop();
     } catch (e) {
@@ -114,9 +126,15 @@ export function ImportWorkspace() {
     }
   }
 
+  function viewMatrix() {
+    if (filters.filter === "excluded" || filters.filter === "included") setFilters({ ...filters, filter: "all", page: 0 });
+    setGuiding(false);
+    setMatrix(true);
+  }
+
   function save() {
     try {
-      downloadBlob("review.bibmeded", projectBlob(project));
+      downloadBlob(example ? "example.bibmeded" : "review.bibmeded", projectBlob(project));
       setError("");
       // The browser may still cancel or fail the download.
       setStatus(downloadStarted);
@@ -126,7 +144,7 @@ export function ImportWorkspace() {
   }
 
   return (
-    <div ref={top} tabIndex={-1} className="space-y-2 focus:outline-none sm:space-y-4" aria-busy={reading}
+    <div ref={top} tabIndex={-1} className="@container space-y-2 focus:outline-none sm:space-y-4" aria-busy={reading}
       onDragOver={event => {
         if (!event.dataTransfer.types.includes("Files")) return;
         event.preventDefault();
@@ -144,13 +162,14 @@ export function ImportWorkspace() {
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div>
-          <div className="eyebrow flex items-center gap-2 text-primary">
+          <div className={`eyebrow items-center gap-2 text-primary ${hasData ? "flex" : "hidden sm:flex"}`}>
             <Icon name={example ? "flask" : "book"} size={16} />
             {example ? "Synthetic example" : hasData ? "Browser workspace" : "Medical education research"}
           </div>
           <h1 className="mt-1 text-[clamp(1.7rem,8vw,2rem)] leading-tight tracking-tight sm:text-[clamp(2rem,4vw,3rem)]">
-            {analyzing ? "Reference analysis" : !hasData ? "Import references" : example ? "Clinical teaching methods" : "Review references"}
+            {analyzing ? "Reference analysis" : !hasData ? "Start a review" : example ? "Clinical teaching methods" : "Review references"}
           </h1>
+          {!hasData && <p className="mt-2 hidden max-w-2xl text-on-surface-muted sm:block">Collect findings from your papers and compare them side by side.</p>}
           {hasData && <div className="mt-1 flex flex-wrap items-center gap-x-3 text-sm text-on-surface-muted">
             <span role="status">{included.length} in analysis · {excluded.size} excluded</span>
             <button type="button" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
@@ -159,10 +178,15 @@ export function ImportWorkspace() {
             </button>
           </div>}
         </div>
+        {!hasData && <Button variant="outline" leadingIcon="folder" className="max-sm:gap-1 max-sm:px-2 max-sm:text-xs"
+          title="Resume a saved .bibmeded file" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>}
         {hasData && <div className="review-actions flex flex-wrap items-center gap-1">
-          <Button size="sm" leadingIcon="download" className="bg-primary! text-on-primary! hover:bg-primary-hover!" disabled={reading} onClick={save}>Download project</Button>
-          <Button size="sm" variant="ghost" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>
-          <Button size="sm" variant="ghost" disabled={reading} onClick={() => setClearing(true)}>Start over</Button>
+          <Button size="sm" leadingIcon="download" variant={example ? "ghost" : "primary"}
+            className={example ? "" : "bg-primary! text-on-primary! hover:bg-primary-hover!"} disabled={reading} onClick={save}>Download project</Button>
+          {!example && <Button size="sm" variant="ghost" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>}
+          {example ? <Button size="sm" variant="outline" disabled={reading}
+            onClick={() => dirty ? setClearing(true) : replace(emptyProject())}>Leave example</Button>
+            : <Button size="sm" variant="ghost" disabled={reading} onClick={() => setClearing(true)}>Start over</Button>}
         </div>}
       </div>
       {hasData && <section id="import-summary" hidden={!showFiles} aria-label="Import counts" className="space-y-1 rounded-lg bg-surface-sunken p-4 text-sm [overflow-wrap:anywhere]">
@@ -177,17 +201,23 @@ export function ImportWorkspace() {
         <p>Papers without a shared DOI or PMID can appear more than once.</p>
         <p>The unencrypted .bibmeded file includes filenames, abstracts, all copies, notes, findings and screening decisions.</p>
       </section>}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-surface-muted">
-        <Icon name="shield" size={16} className="shrink-0 text-primary" />
-        <p className="min-w-0 flex-[1_1_16rem] sm:flex-initial">{hasData
-          ? "Download before leaving. Notes are unencrypted."
-          : "Analysis stays in this tab. Download your project before leaving or reloading."}</p>
-        <p role="status" className="font-semibold text-primary">{reading ? "Reading files…" : status}</p>
+      <div className={hasData || reading ? "flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-on-surface-muted" : "sr-only"}>
+        {hasData && <>
+          <Icon name={example ? "flask" : "shield"} size={16} className="shrink-0 text-primary" />
+          <p className="min-w-0 flex-[1_1_16rem] sm:flex-initial">{example
+            ? "These references are synthetic. Leave the example to import your own papers."
+            : "Download before leaving. Notes are unencrypted."}</p>
+        </>}
+        <p role="status" className="font-semibold">{reading ? "Reading files…" : status}</p>
+        {dirty && !reading && status !== downloadStarted && status !== newImport && (
+          <button type="button" className="min-h-8 font-semibold text-primary underline underline-offset-2" onClick={save}>
+            Download to keep changes
+          </button>
+        )}
         {dirty && !reading && status === downloadStarted && (
           <button type="button" className="min-h-8 font-semibold text-primary underline"
             onClick={() => { setDirty(false); setStatus("Project saved"); }}>I saved the file</button>
         )}
-        {example && <p className="sr-only">These references are synthetic.</p>}
         {hasData && !showFiles && (skipped > 0 || sources.some(f => f.warnings.length)) &&
           <button type="button" className="text-warning underline" onClick={() => setShowFiles(true)}>Check import warnings · {skipped} skipped</button>}
       </div>
@@ -204,56 +234,14 @@ export function ImportWorkspace() {
         }}
       />
       {error && <p role="alert" className="rounded-md bg-danger-container p-4 text-on-surface">{error} No new files were added.</p>}
-      {!hasData && (
-        <div className="grid gap-4 sm:pt-3 lg:grid-cols-[1.65fr_1fr] lg:gap-8">
-        <section aria-label="Choose reference files"
-          className={`flex min-w-0 flex-col items-center justify-center rounded-[var(--radius-lg)] border-2 border-dashed px-4 py-6 text-center sm:px-7 sm:py-12 ${dragging ? "border-primary bg-primary-container" : "border-outline bg-surface-raised"}`}
-        >
-          <Icon name="fileText" size={36} className="mx-auto mb-4 hidden text-primary sm:block" />
-          <h2 className="text-2xl">Drop reference files here</h2>
-          <p className="mt-2 max-w-md text-on-surface-muted">Screen papers, record findings and compare studies in an evidence matrix.</p>
-          <p className="mt-3 text-sm font-medium">PubMed (.nbib) · Scopus (.csv) · Web of Science (.txt)</p>
-          <p className="mt-1 text-sm font-medium">RIS (.ris) · BibTeX (.bib or .bibtex)</p>
-          <p className="mt-2 text-sm text-on-surface-muted">UTF-8 · 50 files · 10 MiB and 10,000 entries total</p>
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:mt-6">
-            <Button leadingIcon="folder" disabled={reading} onClick={() => picker.current?.click()}>Choose files</Button>
-            <Button variant="outline" disabled={reading} onClick={() => opener.current?.click()}>Open project</Button>
-          </div>
-          <p className="mt-4 text-sm text-on-surface-muted">To resume a review, open one .bibmeded file.</p>
-          <details className="mx-auto mt-3 max-w-xl text-sm sm:mt-5">
-            <summary className="cursor-pointer font-semibold text-primary">How do I get reference files?</summary>
-            <ul className="mt-4 space-y-3 text-left leading-relaxed text-on-surface-muted">
-              <li><strong>PubMed</strong> — Select your results, then choose Send to → Citation manager → Create file.</li>
-              <li><strong>Scopus</strong> — Export CSV with English headings. Include Title, Source title, DOI and Cited by.</li>
-              <li><strong>Web of Science</strong> — Export a Plain Text File and choose Full Record.</li>
-              <li><strong>Reference managers</strong> — Export RIS or BibTeX. Include abstracts and keywords when available.</li>
-            </ul>
-          </details>
-        </section>
-        <section className="flex min-w-0 flex-col justify-center rounded-xl border border-divider bg-primary-container/30 p-5 sm:p-8">
-          <div className="eyebrow flex items-center gap-2 text-primary"><Icon name="flask" size={16}/>Synthetic sample</div>
-          <h2 className="mt-2 text-2xl leading-tight sm:mt-3 sm:text-3xl">Clinical teaching methods</h2>
-          <p className="mt-2 text-sm text-on-surface-muted">3 papers · 3 databases · 1 duplicate</p>
-          <Button className="mt-5 self-start bg-primary! text-on-primary! hover:bg-primary-hover!" trailingIcon="arrowRight"
-            disabled={reading} onClick={() => replace({ ...emptyProject(), sources: exampleSources(), example: true }, "")}>Try an example</Button>
-          <div className="rule-t mt-6 pt-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-primary"><Icon name="network" size={17} />Shared keyword · Simulation</div>
-            <div className="ml-2 mt-3 space-y-4 border-l border-outline pl-5 text-sm">
-              <p><strong className="font-display text-lg font-semibold">Feedback in clinical skills training</strong><br />Lee · 2023 · PubMed</p>
-              <p><strong className="font-display text-lg font-semibold">Peer learning in simulation</strong><br />Patel and Lee · 2024 · Scopus</p>
-            </div>
-          </div>
-        </section>
-        </div>
-      )}
+      {!hasData && <ReviewStart reading={reading} dragging={dragging}
+        chooseFiles={() => picker.current?.click()}
+        practice={() => replace({ ...emptyProject(), sources: exampleSources(), example: true }, "", true)} />}
       {hasData && !analyzing && (
         <div className="space-y-2 sm:space-y-4" key={revision} inert={reading}>
           <div className="review-actions rule-t rule-b flex flex-wrap items-center gap-x-1 py-1 sm:gap-y-2 sm:py-2">
             <Button size="sm" variant={!matrix ? "secondary" : "ghost"} leadingIcon="list" aria-pressed={!matrix} onClick={() => setMatrix(false)}>Papers</Button>
-            <Button size="sm" variant={matrix ? "secondary" : "ghost"} leadingIcon="table" aria-pressed={matrix} onClick={() => {
-              if (filters.filter === "excluded" || filters.filter === "included") setFilters({ ...filters, filter: "all", page: 0 });
-              setMatrix(true);
-            }}>Evidence matrix</Button>
+            <Button size="sm" variant={matrix ? "secondary" : "ghost"} leadingIcon="table" aria-pressed={matrix} onClick={viewMatrix}>Evidence matrix</Button>
             <Button leadingIcon="chart" size="sm" variant="ghost" disabled={blocked || !included.length}
               aria-describedby={blocked ? "review-required" : undefined} onClick={() => { setAnalyzing(true); returnToTop(); }}>Analyze in browser</Button>
             <span className="hidden flex-1 sm:block" />
@@ -264,6 +252,7 @@ export function ImportWorkspace() {
           {writable && !canSend && <p className="text-sm text-on-surface-muted">Only fresh imports without local decisions can create a server project. Use Download project to keep this review.</p>}
           <DuplicateReview project={project} view={view} onChange={change} />
           <ReferenceList groups={groups} excluded={excluded} latestBatch={latestBatch} project={project} onChange={change}
+            guiding={guiding} dismissGuide={() => setGuiding(false)} viewMatrix={viewMatrix}
             matrix={matrix} filters={filters} setFilters={setFilters} blocked={blocked} />
         </div>
       )}
@@ -288,8 +277,10 @@ export function ImportWorkspace() {
         </div>
       )}
       <ConfirmDialog
-        open={clearing} title="Clear these references?" confirmLabel="Clear references" tone="danger"
-        description="This clears the current review from this tab. Your original files and downloads are unchanged."
+        open={clearing} title={example ? "Leave this example?" : "Clear these references?"} tone="danger"
+        cancelLabel={example ? "Keep practicing" : "Cancel"} confirmLabel={example ? "Discard example" : "Clear references"}
+        description={example ? "You’ll lose your unsaved practice edits. To keep them, download the example project first."
+          : "This clears the current review from this tab. Your original files and downloads are unchanged."}
         onCancel={() => setClearing(false)} onConfirm={() => replace(emptyProject())}
       />
       <ConfirmDialog

@@ -1,10 +1,10 @@
-# Try a sample review
+# Explore the PRISMA demo
 
-Follow a small example about AI in medical education, then inspect the files BibMedEd generates for manuscript preparation. The project uses synthetic records and screening decisions. You can view the example and download its files without installing BibMedEd.
+This read-only example shows how 13 fictional records become 11 papers for analysis. Inspect the search, follow the screening decisions and download the reports.
 
-[Open the interactive sample](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button .md-button--primary }
+[Open the PRISMA demo](https://ata381.github.io/BibMedEd/demo/projects/1/results/){ .md-button .md-button--primary }
 
-You can inspect the search strategy, explore the charts, and download reports in the sample. Already have a bibliography? [Review PubMed, Scopus, Web of Science, RIS or BibTeX exports in your browser](https://ata381.github.io/BibMedEd/demo/import/). [Install BibMedEd](deploy.md#quick-start) to run a live search on your own topic. Browser reviews can be saved separately with **Download project**.
+**Looking for your own papers?** [Open the review workspace](https://ata381.github.io/BibMedEd/demo/import/) to import references, reopen a saved project or practice adding a finding. The PRISMA demo uses a separate dataset. [Install BibMedEd](deploy.md#quick-start) to run a live database search on your topic.
 
 ## See what happened during screening
 
